@@ -127,6 +127,8 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
   }, [])
   /** Load the recording afresh, from the start. Speed stays as it is. */
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
+  /** Call when a key is picked, along with changing `semitones`: it plays as soon as it's ready. */
+  const playIn = useCallback((n) => engineRef.current?.playIn(n), [])
   const toggle = useCallback(() => {
     const engine = engineRef.current
     if (!engine) return
@@ -136,6 +138,6 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
 
   return {
     loaded, playing, time, length, speed, loop, faster, round, shifting, tooLong, error,
-    toggle, seek, reload, setSpeed, setLoop, setFaster,
+    toggle, seek, reload, playIn, setSpeed, setLoop, setFaster,
   }
 }

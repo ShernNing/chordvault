@@ -19,6 +19,8 @@ export function createRecordingEngine({
   let semitones = 0
   let speed = 1
   let wantPlay = false
+  let target = 0 // the key last asked for, which may still be being worked out
+  let playNext = false // start playing when that key is ready
   let latest = 0 // newest load or key change; older ones are dropped
   let swap = null // file being put in: { at, resolve, reject }
 
@@ -83,35 +85,62 @@ export function createRecordingEngine({
     async load(blob) {
       latest++
       wantPlay = false
+      playNext = false
       media.pause()
       dropAll()
       semitones = 0
+      target = 0
       original = { blob, url: URL.createObjectURL(blob) }
       return put(original.url, 1, 0)
     },
     /** False when a newer key or recording took over before this one was ready. */
     async setSemitones(n) {
       const mine = ++latest
-      if (!original || n === semitones) return true
+      target = n
+      if (!original) return true
+      if (n === semitones) {
+        if (playNext) engine.play().catch(() => {})
+        return true
+      }
       if (n !== 0 && shifted?.n !== n) {
         const { blob } = original
         // Skipped if a newer key was asked for while this one waited its turn.
         const turn = working.then(() => (mine === latest ? shift(blob, n) : null))
         working = turn.catch(() => {})
-        const file = await turn
+        const file = await turn.catch((e) => {
+          if (mine === latest) playNext = false
+          throw e
+        })
         if (mine !== latest) return false
         dropShifted()
         shifted = { n, url: URL.createObjectURL(file) }
       }
       const at = engine.time
       semitones = n
+      if (playNext) wantPlay = true
+      playNext = false
       return put(n === 0 ? original.url : shifted.url, pitchRatio(n), at)
     },
+    /** Call in the tap that picks a key: `setSemitones(n)` then plays it when ready. */
+    playIn(n) {
+      if (n === target && n === semitones) {
+        engine.play().catch(() => {})
+        return
+      }
+      playNext = true
+      // iPads only allow sound from a tap, and the new key comes later than that.
+      if (!swap && media.paused) {
+        media.play().catch(() => {})
+        media.pause()
+      }
+    },
     play() {
+      playNext = false
       wantPlay = true
       return swap ? Promise.resolve() : startMedia()
     },
     pause() {
+      playNext = false
       wantPlay = false
       if (swap) onChange()
       else media.pause()

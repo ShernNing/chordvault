@@ -12,7 +12,7 @@ import { Segmented } from "../components/ui/Menu";
 import GetYouTubeAudio from "../components/song/GetYouTubeAudio";
 import KeepWithSong from "../components/song/KeepWithSong";
 import KeyPicker from "../components/song/KeyPicker";
-import RecordingPlayer, { KeyReadout, SemitoneStepper } from "../components/song/RecordingPlayer";
+import RecordingPlayer, { OriginalKey, SemitoneStepper } from "../components/song/RecordingPlayer";
 
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 
@@ -31,6 +31,7 @@ export default function Transpose() {
   const change = useCallback((patch) => setRecording((r) => r && { ...r, ...patch }), []);
   const move = (n) => {
     setOriginal(false);
+    player.playIn(clampShift(n));
     change({ semitones: clampShift(n) });
   };
   const player = useRecordingPlayer(recording?.blob ?? null, original ? 0 : semitones, {
@@ -158,13 +159,12 @@ export default function Transpose() {
           <h2 className='text-sm font-semibold text-[var(--color-ink)] break-words'>{recording.name}</h2>
           <RecordingPlayer player={player}>
             <div className='space-y-3'>
-              <KeyReadout
+              <OriginalKey
                 player={player}
-                original={key}
+                value={key}
                 choices={keyChoices().map((k) => ({ key: k, label: keyLabel(k) }))}
                 unheard={unheard}
-                heard={original || player.tooLong ? key : newKey}
-                onOriginal={(k) => change({ key: k })}
+                onCorrect={(k) => change({ key: k })}
                 onRefresh={startOver}
               />
               <div className='space-y-1.5'>
@@ -185,7 +185,10 @@ export default function Transpose() {
                       { id: "new", label: key ? `New key, ${newKey}` : "New key" },
                     ]}
                     value={original ? "original" : "new"}
-                    onChange={(v) => setOriginal(v === "original")}
+                    onChange={(v) => {
+                      player.playIn(v === "original" ? 0 : semitones);
+                      setOriginal(v === "original");
+                    }}
                   />
                 )}
               </div>

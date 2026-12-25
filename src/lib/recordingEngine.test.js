@@ -76,6 +76,7 @@ describe('playing a recording in another key', () => {
     const bad = engine.setSemitones(5)
     await vi.waitFor(() => waiting[5].fail())
     await expect(bad).rejects.toThrow('no memory')
+    expect(engine.playing).toBe(false)
     const good = engine.setSemitones(2)
     await vi.waitFor(() => waiting[2].done())
     expect(await good).toBe(true)
@@ -147,5 +148,48 @@ describe('playing a recording in another key', () => {
     await engine.load(song)
     await engine.play()
     expect(engine.playing).toBe(true)
+  })
+
+  it('starts playing the new key once it is ready, from the same place', async () => {
+    const { engine, media, waiting, heard } = await setup()
+    engine.seek(20)
+    engine.playIn(4)
+    const change = engine.setSemitones(4)
+    await vi.waitFor(() => expect(waiting[4]).toBeTruthy())
+    expect(media.paused).toBe(true) // not the old key in the meantime
+    waiting[4].done()
+    await change
+    expect(await heard()).toBe('moved 4')
+    expect([engine.playing, media.paused]).toEqual([true, false])
+    expect(engine.time).toBeCloseTo(20)
+  })
+
+  it('plays straight away when that key is already loaded', async () => {
+    const { engine } = await setup()
+    engine.playIn(0)
+    expect(engine.playing).toBe(true)
+  })
+
+  it('plays the original when tapped back to before the new key was ready', async () => {
+    const { engine, waiting, heard } = await setup()
+    engine.playIn(2)
+    engine.setSemitones(2)
+    await vi.waitFor(() => expect(waiting[2]).toBeTruthy())
+    engine.playIn(0)
+    await engine.setSemitones(0)
+    expect(engine.playing).toBe(true)
+    expect(await heard()).toBe('song')
+  })
+
+  it('stays quiet if paused while the new key is being worked out', async () => {
+    const { engine, waiting } = await setup()
+    await engine.play()
+    engine.playIn(3)
+    const change = engine.setSemitones(3)
+    await vi.waitFor(() => expect(waiting[3]).toBeTruthy())
+    engine.pause()
+    waiting[3].done()
+    await change
+    expect(engine.playing).toBe(false)
   })
 })

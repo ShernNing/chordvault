@@ -17,7 +17,7 @@ import { useHelperEnabled } from "../../lib/youtubeHelper";
 import { Button, Input, Modal } from "../ui";
 import { Segmented } from "../ui/Menu";
 import GetYouTubeAudio from "./GetYouTubeAudio";
-import RecordingPlayer, { KeyReadout, SemitoneStepper } from "./RecordingPlayer";
+import RecordingPlayer, { OriginalKey, PlayInSelect, SemitoneStepper } from "./RecordingPlayer";
 import YouTubePractice from "./YouTubePractice";
 
 const UNTUNED = { key: null, match: false, shift: 0 };
@@ -123,8 +123,14 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
   };
 
   const heardMove = player.tooLong ? 0 : move;
-  const heardKey = !tune.key ? null : tune.match && heardMove ? songKey : movedKey(tune.key, heardMove);
   const chartMove = songKey && tune.key ? keyMove(tune.key, songKey) : null;
+  const keys = keyChoices(/m$/.test(songKey || tune.key || "")).map((key) => ({ key, label: key }));
+  const inList = (key) => keys.find((k) => keyMove(k.key, key) === 0)?.key ?? null;
+  // Every way of picking a key plays it as soon as it's ready.
+  const hearIn = (shift, match = false) => {
+    player.playIn(match ? chartMove : shift);
+    setTune((t) => ({ ...t, match, shift }));
+  };
 
   const saveLink = async (value) => {
     const url = value.trim() ? cleanUrl(value) : null;
@@ -273,33 +279,36 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
       {showVideo && <YouTubePractice videoId={videoId} link={link} />}
       {track && !showVideo && (
         <RecordingPlayer player={player} loops={loops} onLoopsChange={setLoops}>
-          <KeyReadout
+          <OriginalKey
             player={player}
-            original={tune.key}
-            choices={keyChoices(/m$/.test(songKey || "")).map((key) => ({ key, label: key }))}
+            value={tune.key}
+            choices={keys}
             unheard={unheard}
-            heard={heardKey}
-            note={chartMove !== null && heardMove === chartMove ? "same as the chart" : null}
-            onOriginal={(key) => setTune((t) => ({ ...t, key }))}
+            onCorrect={(key) => setTune((t) => ({ ...t, key }))}
             onRefresh={startOver}
-          />
+          >
+            <PlayInSelect
+              value={tune.key ? inList(movedKey(tune.key, heardMove)) : null}
+              original={tune.key ? inList(tune.key) : null}
+              chart={songKey ? inList(songKey) : null}
+              choices={keys}
+              disabled={!tune.key || player.tooLong}
+              onChange={(key) => hearIn(keyMove(tune.key, key))}
+            />
+          </OriginalKey>
           <div className='flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--color-ink-soft)]'>
-            {!!chartMove && !player.tooLong && (
+            {tune.key && !player.tooLong && (
               <Segmented
                 label='Key to hear it in'
                 options={[
                   { id: "as", label: `Original, ${tune.key}` },
-                  { id: "chart", label: `Like the chart, ${songKey}` },
+                  ...(chartMove ? [{ id: "chart", label: `Like the chart, ${songKey}` }] : []),
                 ]}
-                value={tune.match || move === chartMove ? "chart" : move === 0 ? "as" : null}
-                onChange={(v) => setTune((t) => ({ ...t, match: v === "chart", shift: 0 }))}
+                value={move === 0 ? "as" : tune.match || move === chartMove ? "chart" : null}
+                onChange={(v) => hearIn(0, v === "chart")}
               />
             )}
-            <SemitoneStepper
-              value={heardMove}
-              disabled={player.tooLong}
-              onChange={(shift) => setTune((t) => ({ ...t, match: false, shift }))}
-            />
+            <SemitoneStepper value={heardMove} disabled={player.tooLong} onChange={(shift) => hearIn(shift)} />
           </div>
         </RecordingPlayer>
       )}

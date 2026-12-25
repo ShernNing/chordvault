@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
+import { Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { clockText } from "../../lib/practice";
 import { MAX_SHIFT, MAX_SHIFT_SECONDS, clampShift } from "../../lib/shift";
 import { loopReady, NO_LOOP } from "../../lib/useRecordingPlayer";
@@ -40,39 +40,48 @@ export function SemitoneStepper({ value, onChange, disabled = false }) {
   );
 }
 
+const KEY_SELECT =
+  "h-9 px-2 text-sm border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink)] disabled:opacity-50";
+
 /**
- * The recording's own key (heard, or corrected in the list) next to the key it
- * plays in now. `note` goes after it; `onRefresh` starts the recording over.
+ * The recording's own key, always in view, so there is a way back to it. It was
+ * worked out by listening, so it can be corrected. `children` show the key heard now.
  */
-export function KeyReadout({ player, original, choices, unheard, heard, note, onOriginal, onRefresh }) {
+export function OriginalKey({ player, value, choices, unheard, onCorrect, onRefresh, children }) {
+  const [correcting, setCorrecting] = useState(false);
+  const unknown = !value && (unheard || player.tooLong);
   return (
-    <div className='flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--color-ink-soft)]'>
-      <label className='flex items-center gap-2'>
+    <div className='flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--color-ink-soft)]'>
+      <span className='inline-flex items-center gap-2'>
         Original key
-        <select
-          value={original || ""}
-          onChange={(e) => onOriginal(e.target.value)}
-          className='h-9 px-2 text-sm border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink)]'
-        >
-          {!original && <option value=''>{unheard || player.tooLong ? "Choose its key" : "Listening…"}</option>}
-          {choices.map(({ key, label }) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {heard && (
-        <span className='inline-flex items-center gap-3'>
-          <ArrowRight size={14} className='shrink-0' aria-hidden='true' />
-          <span role='status'>
-            {player.shifting ? "Changing to" : "Now in"}{" "}
-            <strong className='text-lg font-semibold text-[var(--color-ink)]'>{heard}</strong>
-            {note && `, ${note}`}
-          </span>
-        </span>
-      )}
-      {!heard && player.shifting && <span role='status'>Changing key…</span>}
+        {correcting || unknown ? (
+          <select
+            aria-label='Correct the original key'
+            value={value || ""}
+            onChange={(e) => {
+              setCorrecting(false);
+              onCorrect(e.target.value);
+            }}
+            className={KEY_SELECT}
+          >
+            {!value && <option value=''>Choose it</option>}
+            {choices.map(({ key, label }) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <strong className='text-lg font-semibold text-[var(--color-ink)]'>{value || "Listening…"}</strong>
+        )}
+        {value && (
+          <Button variant='ghost' size='sm' hitArea onClick={() => setCorrecting((c) => !c)}>
+            {correcting ? "Cancel" : "Wrong key?"}
+          </Button>
+        )}
+      </span>
+      {children}
+      {player.shifting && <span role='status'>Changing key…</span>}
       <Button
         variant='ghost'
         size='sm'
@@ -83,6 +92,24 @@ export function KeyReadout({ player, original, choices, unheard, heard, note, on
         <RotateCcw size={12} /> Refresh
       </Button>
     </div>
+  );
+}
+
+/** Pick the key to hear it in. The original and the chart's key are marked. */
+export function PlayInSelect({ value, original, chart, choices, disabled, onChange }) {
+  const mark = (key) => [key === original && "original", key === chart && "chart"].filter(Boolean).join(", ");
+  return (
+    <label className='inline-flex items-center gap-2'>
+      Play in
+      <select value={value || ""} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={KEY_SELECT}>
+        {!value && <option value=''>…</option>}
+        {choices.map(({ key, label }) => (
+          <option key={key} value={key}>
+            {mark(key) ? `${label} (${mark(key)})` : label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
