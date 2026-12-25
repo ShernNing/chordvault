@@ -12,6 +12,7 @@ import {
   Type,
   CloudOff,
   ArrowRightLeft,
+  AudioLines,
   Hash,
   Sparkles,
   ChevronDown,
@@ -57,6 +58,12 @@ const STEPS = [
     icon: ArrowRightLeft,
     title: "Transpose on the fly",
     body: "Open any song and change its key, chords shift instantly. The saved original key never changes, so it's safe to transpose for whoever's playing.",
+  },
+  {
+    icon: AudioLines,
+    title: "Transpose recordings",
+    to: "/transpose",
+    body: "Open an audio file and hear it in any key, slowed down or looped. It stays on your device, and you can keep it with a song.",
   },
   {
     icon: Hash,

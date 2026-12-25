@@ -163,7 +163,8 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Electric guitar parts: several per song, tone notes per section,
   suggestions for one or two guitars worked out from the chords and sections, and lead lines found in a recording
   (processed on the device), moved to the song's key and shown on the chart. Removed licks and archived parts can be restored
-- Practice: reference link, and a local audio file you can slow down, loop (speeding up each round) and hear in the chart's key
+- Practice: a YouTube reference plays inside the song (speed and loop), and a local audio file can be slowed down,
+  looped (speeding up each round) and heard in the chart's key or moved a semitone at a time
 - Arrangement editor: reorder, repeat and cut sections (changes the song for everyone)
 - Read-only public share links for a song or setlist (see `SHARING.md`)
 - Roles: member / leader / superuser (see `ROLES.md`)
@@ -181,6 +182,15 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Jump directly to target key via dropdown
 - Enharmonic spelling follows musical convention (key of E uses sharps, key of Bb uses flats)
 - Transpose state persisted per song in localStorage
+
+### Transpose page (`/transpose`)
+
+- Hear any recording in another key, signed in or not: pick a key or step ±12 semitones, compare with the
+  original, slow down and loop. Works out the recording's key by itself
+- Changing key works on recordings up to 20 minutes; longer ones still play, slow down and loop
+- Everything stays on the device. The last 10 recordings are kept there, and any can be kept with a song
+- Optional: get a YouTube video's sound through a small helper on your own Mac (see `helper/README.md`).
+  A superuser turns it on for that computer in Profile
 
 ### Capo
 

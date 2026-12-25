@@ -42,6 +42,7 @@ ChordVault is a single home for every song you play: a cloud-synced, offline-fir
 - **Capo intelligence.** Pick a capo fret from 0–12 and see exactly what's happening: _"Play G shapes with capo 2 → sounds like A."_ Transposed shapes and sounding key, both visible at once.
 - **Nashville Number System built in.** Flip one toggle and every chord becomes a scale degree, `1`, `4`, `5m7`, the notation session players use because it stays valid in every key. (Also unit-tested.)
 - **It remembers your choices per song.** Transpose offset, capo position, BPM, and column layout persist per song across sessions; font size and family persist globally. Open the song next week and it's exactly how you left it.
+- **It transposes recordings too.** Open any audio file on the Transpose page and hear it in another key, slowed down or looped, without it leaving your device. Keep it with a song to practise along with the chart, or watch the song's YouTube reference right beside it.
 
 ### Built for the stage, not just the couch
 
@@ -121,5 +122,6 @@ Worship leaders running weekly setlists in shifting keys. Gigging guitarists who
 | `/setlists/:id` | Setlist editor, drag-and-drop, per-song key/capo, PDF/DOCX export                     |
 | `/import`       | Bulk import, DOCX/PDF songbook splitting, review, conflict resolution                 |
 | `/voicings`     | Voicing suite, library, progressions, capo helper, compare, practice, custom editor   |
+| `/transpose`    | Hear a recording in another key, slow it down, loop it, keep it with a song            |
 
 ~13,000 lines of source across ~63 files: a `lib/` core (parsing, transposition, theory, export, hooks, and a 14-module voicings engine), a `components/` layer (UI primitives, song renderer, setlist editor, fretboard diagrams), and seven view pages.
