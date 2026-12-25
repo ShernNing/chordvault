@@ -25,7 +25,7 @@ import {
   Badge,
   EmptyState,
 } from "../components/ui";
-import { lookupArtist } from "../lib/musicbrainz";
+import { searchRecordings } from "../lib/musicbrainz";
 import SongRenderer from "../components/song/SongRenderer";
 import ConflictCard from "../components/song/ConflictCard";
 import {
@@ -54,13 +54,15 @@ export default function NewSong() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [conflict, setConflict] = useState(null); // { importedSong, existingSong, resolution, newTitle, incomingEdits, existingEdits }
-  const fromTransposeMe = !!(
-    searchParams.get("title") || searchParams.get("content")
-  );
+  const fromListen = searchParams.get("from") === "listen";
+  const fromTransposeMe =
+    !fromListen &&
+    !!(searchParams.get("title") || searchParams.get("content"));
   const [titleAutoDetected, setTitleAutoDetected] = useState(false);
   const [artistAutoDetected, setArtistAutoDetected] = useState(false);
   const [lookingUpArtist, setLookingUpArtist] = useState(false);
   const [artistLookupMsg, setArtistLookupMsg] = useState("");
+  const [recordings, setRecordings] = useState([]); // title/artist choices to pick from
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
 
@@ -358,6 +360,13 @@ export default function NewSong() {
         </Button>
       </div>
 
+      {fromListen && (
+        <p className='text-xs text-[var(--color-ink-soft)]'>
+          Title and artist filled in from the recording. Paste the chord sheet
+          below.
+        </p>
+      )}
+
       {fromTransposeMe && (
         <div className='flex items-center gap-2 p-3 border border-blue-200 bg-blue-50 rounded text-sm text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300'>
           <CheckCircle size={14} />
@@ -382,6 +391,7 @@ export default function NewSong() {
             onChange={(e) => {
               setTitle(e.target.value);
               setTitleAutoDetected(false);
+              setRecordings([]);
             }}
           />
           {titleAutoDetected && (
@@ -408,20 +418,23 @@ export default function NewSong() {
             <Button
               variant='secondary'
               size='icon-sm'
-              title='Look up artist'
+              title='Find this song'
+              aria-label='Find this song'
               loading={lookingUpArtist}
               disabled={!title.trim()}
               onClick={async () => {
                 setLookingUpArtist(true);
                 setArtistLookupMsg("");
                 try {
-                  const found = await lookupArtist(title);
-                  if (found) {
-                    setArtist(found);
-                    setArtistLookupMsg("Found");
-                  } else setArtistLookupMsg("Not found");
+                  // Narrow by artist when typed; fall back to title alone.
+                  let found = await searchRecordings(title, artist);
+                  if (!found.length && artist.trim())
+                    found = await searchRecordings(title);
+                  setRecordings(found);
+                  if (!found.length)
+                    setArtistLookupMsg("No song found with that title");
                 } catch {
-                  setArtistLookupMsg("Error");
+                  setArtistLookupMsg("Lookup failed. Check your connection.");
                 } finally {
                   setLookingUpArtist(false);
                 }
@@ -430,6 +443,34 @@ export default function NewSong() {
               <Search size={13} />
             </Button>
           </div>
+          {recordings.length > 0 && (
+            <ul
+              aria-label='Songs found'
+              className='border border-[var(--color-border)] rounded bg-[var(--color-bg)] divide-y divide-[var(--color-border)]'
+            >
+              {recordings.map((r) => (
+                <li key={`${r.title}|${r.artist}`}>
+                  <button
+                    type='button'
+                    className='w-full text-left px-2.5 py-1.5 text-xs hover:bg-[var(--color-bg-warm)]'
+                    onClick={() => {
+                      setTitle(r.title);
+                      setTitleAutoDetected(false);
+                      setArtist(r.artist);
+                      setArtistAutoDetected(false);
+                      setRecordings([]);
+                    }}
+                  >
+                    <span className='text-[var(--color-ink)]'>{r.title}</span>
+                    <span className='text-[var(--color-ink-muted)]'>
+                      {" "}
+                      · {r.artist}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {artistAutoDetected && !artistLookupMsg && (
             <p className='text-[10px] text-[var(--color-ink-muted)]'>
               Artist auto-detected from content

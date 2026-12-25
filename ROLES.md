@@ -9,6 +9,9 @@ other people's roles**.
 | View every song                    |   ✅   |   ✅   |    ✅     |
 | Transpose / change key for viewing |   ✅   |   ✅   |    ✅     |
 | Build & edit setlists              |   ✅   |   ✅   |    ✅     |
+| Add & edit **own** electric parts  |   ✅   |   ✅   |    ✅     |
+| Edit electric parts on own songs   |   ❌   |   ✅   |    ✅     |
+| Assign players in setlists         |   ✅   |   ✅   |    ✅     |
 | Add songs                          |   ❌   |   ✅   |    ✅     |
 | Edit songs **they added**          |   ❌   |   ✅   |    ✅     |
 | Edit **anyone's** songs            |   ❌   |   ❌   |    ✅     |

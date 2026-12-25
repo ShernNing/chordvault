@@ -22,7 +22,7 @@ const W_STRING = 2 // cost weight per string crossed, relative to one fret of tr
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
 // Every playable (string, fret) that sounds exactly `midi`.
-function positionsForMidi(midi) {
+export function positionsForMidi(midi) {
   const out = []
   for (let s = 0; s < NUM_STRINGS; s++) {
     const f = midi - STRING_OPEN_MIDI[s]

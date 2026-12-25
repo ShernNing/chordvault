@@ -82,6 +82,13 @@ export const supabaseSongOps = {
     return row
   },
 
+  // Band tempo. Separate from update(): no re-embedding, no updated_at bump.
+  async setBpm(id, bpm) {
+    const { data, error } = await supabase.from('songs').update({ bpm }).eq('id', id).select('id')
+    if (error) throw error
+    if (!data?.length) throw new PermissionError("Not permitted: you can't change this song's tempo")
+  },
+
   // Delete the song FIRST (with .select so an RLS-blocked delete, 0 rows and no
   // error, is detected), and only then clean up its setlist slots. If a
   // non-cascading FK blocks the delete (23503), RLS already allowed it, so the

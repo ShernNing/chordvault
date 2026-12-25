@@ -25,7 +25,10 @@ helpers, songs policies) → every file in `supabase/migrations/` in order.
 | play_count | integer | `0` |
 | last_played_at | timestamptz | |
 | created_at / updated_at | timestamptz | `now()` |
-| electric_guitar_notes | jsonb | `'[]'` |
+| electric_guitar_notes | jsonb | `'[]'`; superseded by `song_eg_parts`, kept as a backup, never drop |
+| eg_shift | int | semitones "Save key" has moved the song (migration 20261225000000) |
+| bpm | int | 30–300, null = not set (migration 20261225010000) |
+| reference_url | text | http(s) only (migration 20261225010000) |
 | created_by | uuid → auth.users | `auth.uid()` |
 | embedding | vector(384) | (migration 20260629) |
 | inline_voicings | jsonb | `'{}'` (migration 20260723) |
@@ -54,6 +57,20 @@ the `handle_new_user` trigger on `auth.users` (see ROLES.md).
 
 ### song_favorites (migration 20261001)
 `(user_id → auth.users, song_id → songs)` PK, both ON DELETE CASCADE.
+
+### song_eg_parts (migration 20261225000000)
+One electric guitar part. `entries` stay in the key they were written in;
+display shift = `songs.eg_shift - base_shift` + live transpose. A trigger rejects
+any update that loses an entry: removing one moves it to `removed_entries`, and
+removing a part sets `archived_at`. There is no delete policy.
+Everyone signed in reads and adds their own; the author, the song's leader and
+superusers edit. `version` is an optimistic lock.
+
+### setlist_players (migration 20261225010000)
+Player name + part name per setlist; `user_id` is set by "That's me".
+
+### identify_requests (migration 20261225020000)
+Daily cap for song recognition, written only by `claim_identify_request()`.
 
 ### shares (migration 20261108)
 `token text PK`, `kind text` (song / setlist), `payload jsonb`,

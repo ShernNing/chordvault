@@ -241,6 +241,18 @@ function afterSongUpdated(song) {
   }
 }
 
+/** Reflect a saved band tempo in every cached copy of the song, without a refetch. */
+export function patchSongBpm(id, bpm) {
+  _songResources.get(id)?.mutate(s => ({ ...s, bpm }))
+  songsResource.patchItem(id, { bpm })
+  for (const r of setlistsEmbedding(id)) {
+    r.mutate(sl => ({
+      ...sl,
+      songs: sl.songs.map(s => (s.song_id === id && s.song ? { ...s, song: { ...s.song, bpm } } : s)),
+    }))
+  }
+}
+
 function afterSongDeleted(id) {
   const res = _songResources.get(id)
   if (res) { res.clear(); _songResources.delete(id) }

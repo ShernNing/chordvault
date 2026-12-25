@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Search, Plus, Music2, Trash2, ListMusic, X, RefreshCw, Star, LogIn } from 'lucide-react'
+import { Search, Plus, Music2, Trash2, ListMusic, X, RefreshCw, Star, LogIn, Mic } from 'lucide-react'
 import { useSongs, useSearch, useSetlists, useSemanticSearch, useSongFavorites, addSongToSetlist } from '../lib/hooks'
 import { filterFavorites } from '../lib/favorites'
 import { useAuth, requestSignIn } from '../lib/AuthContext'
@@ -8,6 +8,7 @@ import { DuplicateSlotError } from '../lib/supabaseOps'
 import { selectRelatedSongs } from '../lib/relatedSongs'
 import { Button, Select, EmptyState, ErrorState, SongCardSkeleton, Modal, Tooltip } from '../components/ui'
 import SongCard from '../components/song/SongCard'
+import ListenModal from '../components/song/ListenModal'
 import { motion, AnimatePresence, Reveal, AnimatedNumber, ease } from '../lib/motion'
 import { useToast } from '../lib/toast'
 
@@ -30,6 +31,7 @@ export default function Dashboard() {
   const { canAddSongs, canDeleteSong, isLoggedIn, loading: authLoading } = useAuth()
   const [keyFilter, setKeyFilter] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [listenOpen, setListenOpen] = useState(false)
   const favorites = useSongFavorites()
 
   // Keys present in the library, for the key filter dropdown.
@@ -153,6 +155,12 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
+      <ListenModal
+        isOpen={listenOpen}
+        onClose={() => setListenOpen(false)}
+        songs={songs}
+        canAddSongs={canAddSongs}
+      />
       {/* ── Header ──────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-4">
         <div>
@@ -169,6 +177,11 @@ export default function Dashboard() {
               <RefreshCw size={14} />
             </Button>
           </Tooltip>
+          {isLoggedIn && (
+            <Button variant="secondary" size="sm" onClick={() => setListenOpen(true)}>
+              <Mic size={14} /> Listen
+            </Button>
+          )}
           {canAddSongs && (
             <Link to="/songs/new">
               <Button variant="primary" size="sm">
@@ -368,12 +381,12 @@ export default function Dashboard() {
       >
         {deleteTarget?.type === 'single' ? (
           <p className="text-sm text-[var(--color-ink-soft)] mb-5">
-            Delete <strong>"{deleteTarget.song.title}"</strong>? This cannot be undone.
+            Delete <strong>"{deleteTarget.song.title}"</strong> and its electric guitar parts? This cannot be undone.
           </p>
         ) : (
           <div className="mb-5">
             <p className="text-sm text-[var(--color-ink-soft)] mb-3">
-              Delete {deletableSelected.length} song{deletableSelected.length === 1 ? '' : 's'}? This cannot be undone.
+              Delete {deletableSelected.length} song{deletableSelected.length === 1 ? '' : 's'} and their electric guitar parts? This cannot be undone.
             </p>
             <ul className="space-y-1 max-h-40 overflow-y-auto">
               {deletableSelected.map(s => (

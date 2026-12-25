@@ -103,7 +103,14 @@ GitHub Actions (`.github/workflows/ci.yml`) runs all three on every push to
   `supabase migration list --remote` first: anything applied by hand in the
   SQL editor must be marked with `supabase migration repair --status applied <version>`.
 - Edge functions (`supabase/functions/`): deploy with
-  `supabase functions deploy embed-song search-songs`.
+  `supabase functions deploy embed-song search-songs identify-song`.
+- `identify-song` (the library's Listen button) needs an [AudD](https://audd.io)
+  API token: `supabase secrets set AUDD_API_TOKEN=<token>`. AudD is a paid
+  service, so requests are capped at 30 per user and 200 in total per day
+  (`20261225020000_identify_quota.sql`).
+- Deploy the app before applying `20261225000000_eg_parts.sql`. Older copies of
+  the app keep writing to `songs.electric_guitar_notes`; the panel offers to
+  import anything added there afterwards.
 
 ---
 
@@ -147,6 +154,12 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Favourites (per user, starred from the card or song view)
 - Sort by title, artist, recently added, recently played
 - Import from `.docx`, `.pdf`, or a photo of a chord sheet (on-device OCR via tesseract.js)
+- Listen: name a playing recording and open it from the library, or start a new
+  song from it. New Song can also look a title up on MusicBrainz
+- Electric guitar parts: several per song, tone notes per section, a
+  chord-based suggestion, and a draft lick from a recorded single-note line
+  (processed on the device). Removed licks and archived parts can be restored
+- Practice: reference link, slow-down and named loops for a local audio file
 - Arrangement editor: reorder, repeat and cut sections
 - Read-only public share links for a song or setlist (see `SHARING.md`)
 - Roles: member / leader / superuser (see `ROLES.md`)
@@ -183,6 +196,8 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Per-slot key and capo override (applies only within the setlist)
 - Segment dividers (e.g. "Communion"), optionally forcing a new PDF page
 - Perform mode: full-screen, auto-scroll, metronome, page-turner pedal support
+- Electric parts beside the chart in Perform, players assigned to parts, and a
+  PDF of one part for the whole set
 - Export to PDF: songs are packed onto A4 pages (half-width columns where they
   fit) and are never split across pages; also DOCX export
 
