@@ -51,7 +51,8 @@ function withStore(name, mode, fn) {
       const tx = db.transaction(name, mode)
       const req = fn(tx.objectStore(name))
       tx.oncomplete = () => { db.close(); resolve(req.result) }
-      tx.onabort = tx.onerror = () => { db.close(); reject(tx.error) }
+      // Not onerror: Safari hasn't said why yet at that point.
+      tx.onabort = () => { db.close(); reject(tx.error) }
     }
   })
 }
@@ -87,23 +88,23 @@ export const removeRecent = (id) => withStore('recent', 'readwrite', (s) => s.de
 
 const recentStore = {
   list: loadRecent,
-  put: (item) => withStore('recent', 'readwrite', (s) => s.put(item)),
-  remove: removeRecent,
+  // One transaction, so if the new one doesn't fit, the dropped ones come back.
+  replace: (item, drop) =>
+    withStore('recent', 'readwrite', (s) => {
+      drop.forEach((id) => s.delete(id))
+      return s.put(item)
+    }),
 }
 
 /** Keep a recording, dropping the oldest ones past the limit or when the device is full. */
 export async function saveRecent(item, store = recentStore) {
-  const others = newestFirst(await store.list()).filter((r) => r.id !== item.id)
-  for (const id of trimRecent([item, ...others])) await store.remove(id)
-  const spare = others.slice(0, 9)
-  for (;;) {
+  const others = (await store.list()).filter((r) => r.id !== item.id)
+  for (let keep = Math.min(9, others.length); ; keep--) {
     try {
-      await store.put(item)
+      await store.replace(item, trimRecent(others, keep))
       return
     } catch (e) {
-      const oldest = spare.pop()
-      if (e?.name !== 'QuotaExceededError' || !oldest) throw e
-      await store.remove(oldest.id)
+      if (e?.name !== 'QuotaExceededError' || keep === 0) throw e
     }
   }
 }

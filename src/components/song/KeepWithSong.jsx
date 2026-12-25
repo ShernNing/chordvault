@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useSearch, useSongs } from "../../lib/hooks";
 import { keepAudio } from "../../lib/practice";
+import { keyForSong } from "../../lib/shift";
 import { Badge, Button, Input, Modal } from "../ui";
 
 /** Save a recording ({ blob, name, key, semitones }) as a song's Practice audio. */
@@ -37,7 +38,7 @@ function ChooseSong({ recording }) {
       if (!saved) return;
       localStorage.setItem(
         `cv-practice-key-${song.id}`,
-        JSON.stringify({ key: recording.key, match: false, shift: recording.semitones }),
+        JSON.stringify({ key: keyForSong(recording.key, song.original_key), match: false, shift: recording.semitones }),
       );
       setKept(song);
     } catch {

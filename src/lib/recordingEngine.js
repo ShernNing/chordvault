@@ -13,7 +13,8 @@ export function createRecordingEngine({
   media = new Audio(),
 } = {}) {
   let original = null // { blob, url }
-  let shiftedUrl = null
+  let shifted = null // the last changed key, { n, url }, kept for quick comparing
+  let working = Promise.resolve() // one key change at a time: each holds the whole song
   let ratio = 1
   let semitones = 0
   let speed = 1
@@ -70,8 +71,8 @@ export function createRecordingEngine({
     })
   }
   const dropShifted = () => {
-    if (shiftedUrl) URL.revokeObjectURL(shiftedUrl)
-    shiftedUrl = null
+    if (shifted) URL.revokeObjectURL(shifted.url)
+    shifted = null
   }
   const dropAll = () => {
     dropShifted()
@@ -93,17 +94,19 @@ export function createRecordingEngine({
     async setSemitones(n) {
       const mine = ++latest
       if (!original || n === semitones) return true
-      let url = original.url
-      if (n !== 0) {
-        const file = await shift(original.blob, n)
+      if (n !== 0 && shifted?.n !== n) {
+        const { blob } = original
+        // Skipped if a newer key was asked for while this one waited its turn.
+        const turn = working.then(() => (mine === latest ? shift(blob, n) : null))
+        working = turn.catch(() => {})
+        const file = await turn
         if (mine !== latest) return false
-        url = URL.createObjectURL(file)
+        dropShifted()
+        shifted = { n, url: URL.createObjectURL(file) }
       }
       const at = engine.time
-      dropShifted()
-      if (n !== 0) shiftedUrl = url
       semitones = n
-      return put(url, pitchRatio(n), at)
+      return put(n === 0 ? original.url : shifted.url, pitchRatio(n), at)
     },
     play() {
       wantPlay = true

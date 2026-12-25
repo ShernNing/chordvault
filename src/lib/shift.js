@@ -31,3 +31,12 @@ export const keyChoices = () => Array.from({ length: 12 }, (_, n) => transposeKe
 
 /** Listening can't tell a major key from the minor with the same notes, so name both. */
 export const keyLabel = (key) => `${key} (or ${relativeKey(key)})`
+
+/** The key a recording in `key` is heard in after a move, as one of `keyChoices`. */
+export const movedKey = (key, semitones) => {
+  const moved = transposeKey(key, semitones)
+  return keyChoices().find((k) => keyMove(k, moved) === 0)
+}
+
+/** A heard key, named to match a song: a minor song's recording goes by the minor name. */
+export const keyForSong = (key, songKey) => (/m$/.test(songKey || '') ? relativeKey(key) : key)

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { canShift, clampShift, keyChoices, keyLabel, relativeKey, shiftFor } from './shift'
+import { canShift, clampShift, keyChoices, keyForSong, keyLabel, movedKey, relativeKey, shiftFor } from './shift'
+import { transposeKey } from './transposition'
 
 describe('moving a recording to another key', () => {
   it('stays within an octave either way', () => {
@@ -33,7 +34,18 @@ describe('moving a recording to another key', () => {
         const n = shiftFor({ key: a, match: true }, b)
         expect(n).toBeGreaterThanOrEqual(-5)
         expect(n).toBeLessThanOrEqual(6)
+        // …and that key's own button is the one that lights up.
+        expect(movedKey(a, n)).toBe(b)
       }
     }
+  })
+  it('names the recording like the song it is kept with', () => {
+    expect(keyForSong('E', 'C#m')).toBe('C#m')
+    expect(keyForSong('E', 'G')).toBe('E')
+    expect(keyForSong('E', null)).toBe('E')
+    expect(keyForSong(null, 'Am')).toBeNull()
+    // Practice offers exactly these for a minor song.
+    const offered = Array.from({ length: 12 }, (_, n) => transposeKey('Cm', n))
+    for (const key of keyChoices()) expect(offered).toContain(keyForSong(key, 'Am'))
   })
 })

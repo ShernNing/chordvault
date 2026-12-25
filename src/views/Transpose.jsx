@@ -3,9 +3,8 @@ import { Trash2, Upload } from "lucide-react";
 import { useAuth } from "../lib/AuthContext";
 import { decodeAudio, keysOfRecording } from "../lib/leadLine";
 import { loadRecent, removeRecent, saveRecent } from "../lib/practice";
-import { clampShift, keyChoices, keyLabel, shiftFor } from "../lib/shift";
+import { clampShift, keyChoices, keyLabel, movedKey, shiftFor } from "../lib/shift";
 import { useToast } from "../lib/toast";
-import { transposeKey } from "../lib/transposition";
 import { useRecordingPlayer } from "../lib/useRecordingPlayer";
 import { useHelperEnabled } from "../lib/youtubeHelper";
 import { Button } from "../components/ui";
@@ -61,10 +60,11 @@ export default function Transpose() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player.error]);
 
-  // Work out the key once per recording.
+  // Work out the key once per recording. Not for long ones: it would fill the memory
+  // for a key that can't be changed anyway.
   const { id, blob, key } = recording ?? {};
   useEffect(() => {
-    if (!player.loaded || key) return undefined;
+    if (!player.loaded || player.tooLong || key) return undefined;
     let alive = true;
     (async () => {
       const { samples, sampleRate } = await decodeAudio(blob);
@@ -76,7 +76,7 @@ export default function Transpose() {
     return () => {
       alive = false;
     };
-  }, [player.loaded, blob, key]);
+  }, [player.loaded, player.tooLong, blob, key]);
 
   // Keep it in Recent once it has proved playable, and again when its key changes.
   // Saving rewrites the whole recording, so wait for the tapping to stop.
@@ -116,7 +116,7 @@ export default function Transpose() {
     refresh();
   };
 
-  const heardKey = key ? transposeKey(key, semitones) : null;
+  const heardKey = key ? movedKey(key, semitones) : null;
   const locked = !player.loaded || player.tooLong;
 
   return (
@@ -159,7 +159,7 @@ export default function Transpose() {
                   onChange={(e) => change({ key: e.target.value })}
                   className='h-9 px-2 text-sm border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink)]'
                 >
-                  {!key && <option value=''>{unheard ? "Choose its key" : "Listening…"}</option>}
+                  {!key && <option value=''>{unheard || player.tooLong ? "Choose its key" : "Listening…"}</option>}
                   {keyChoices().map((k) => (
                     <option key={k} value={k}>
                       {keyLabel(k)}
@@ -213,7 +213,7 @@ export default function Transpose() {
                 >
                   <span className={`truncate ${item.id === id ? "font-semibold" : ""}`}>{item.name}</span>
                   <span className='shrink-0 text-xs tabular-nums text-[var(--color-ink-soft)]'>
-                    {item.key ? `${transposeKey(item.key, item.semitones)} (${signed(item.semitones)})` : signed(item.semitones)}
+                    {item.key ? `${movedKey(item.key, item.semitones)} (${signed(item.semitones)})` : signed(item.semitones)}
                   </span>
                 </button>
                 <Button

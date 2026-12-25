@@ -72,9 +72,9 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player.error]);
 
-  // Work out the recording's key once per file.
+  // Work out the recording's key once per file, unless it is too long to change.
   useEffect(() => {
-    if (!track || tune.key) return undefined;
+    if (!track || !player.loaded || player.tooLong || tune.key) return undefined;
     let alive = true;
     (async () => {
       const { samples, sampleRate } = await decodeAudio(track.blob);
@@ -86,7 +86,7 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
     };
     // songKey only breaks ties, so changing key must not listen again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track, tune.key]);
+  }, [track, player.loaded, player.tooLong, tune.key]);
 
   const openFile = (file) => {
     setTune((t) => ({ ...t, key: null, shift: 0 }));
@@ -270,7 +270,7 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
                   onChange={(e) => setTune((t) => ({ ...t, key: e.target.value }))}
                   className='h-8 px-2 text-sm border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink)]'
                 >
-                  {!tune.key && <option value=''>Listening…</option>}
+                  {!tune.key && <option value=''>{player.tooLong ? "Choose its key" : "Listening…"}</option>}
                   {KEY_STEPS.map((n) => transposeKey(/m$/.test(songKey) ? "Cm" : "C", n)).map((k) => (
                     <option key={k} value={k}>
                       {k}

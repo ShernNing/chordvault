@@ -44,14 +44,42 @@ async function setup({ load = true } = {}) {
 }
 
 describe('playing a recording in another key', () => {
-  it('loads only the last of several fast key taps', async () => {
-    const { engine, waiting, heard } = await setup()
-    const taps = [1, 2, 3].map((n) => engine.setSemitones(n))
-    waiting[3].done()
+  it('loads only the last of several fast key taps, without working out the ones between', async () => {
+    const { engine, shift, waiting, heard } = await setup()
+    const first = engine.setSemitones(1)
+    await vi.waitFor(() => expect(waiting[1]).toBeTruthy())
+    const taps = [first, engine.setSemitones(2), engine.setSemitones(3)]
+    // Each one holds the whole song in memory, so never two at once.
+    expect(shift).toHaveBeenCalledTimes(1)
     waiting[1].done()
-    waiting[2].done()
+    await vi.waitFor(() => expect(waiting[3]).toBeTruthy())
+    waiting[3].done()
     expect(await Promise.all(taps)).toEqual([false, false, true])
+    expect(shift.mock.calls.map(([, n]) => n)).toEqual([1, 3])
     expect(await heard()).toBe('moved 3')
+  })
+
+  it('switches between the original and the new key without working it out again', async () => {
+    const { engine, shift, waiting, heard } = await setup()
+    const change = engine.setSemitones(4)
+    await vi.waitFor(() => waiting[4].done())
+    await change
+    await engine.setSemitones(0)
+    expect(await heard()).toBe('song')
+    await engine.setSemitones(4)
+    expect(await heard()).toBe('moved 4')
+    expect(shift).toHaveBeenCalledTimes(1)
+  })
+
+  it('carries on after a key change that failed', async () => {
+    const { engine, waiting, heard } = await setup()
+    const bad = engine.setSemitones(5)
+    await vi.waitFor(() => waiting[5].fail())
+    await expect(bad).rejects.toThrow('no memory')
+    const good = engine.setSemitones(2)
+    await vi.waitFor(() => waiting[2].done())
+    expect(await good).toBe(true)
+    expect(await heard()).toBe('moved 2')
   })
 
   it('keeps its place and tempo when the key changes', async () => {
@@ -59,7 +87,7 @@ describe('playing a recording in another key', () => {
     engine.seek(30)
     await engine.play()
     const change = engine.setSemitones(12)
-    waiting[12].done()
+    await vi.waitFor(() => waiting[12].done())
     await change
     expect(media.currentTime).toBe(15)
     expect(engine.time).toBe(30)
@@ -72,7 +100,7 @@ describe('playing a recording in another key', () => {
     const { engine, media, waiting } = await setup()
     engine.setSpeed(0.8)
     const change = engine.setSemitones(-12)
-    waiting[-12].done()
+    await vi.waitFor(() => waiting[-12].done())
     await change
     expect(media.playbackRate).toBe(1.6)
   })
@@ -80,7 +108,7 @@ describe('playing a recording in another key', () => {
   it('stays paused when it was paused', async () => {
     const { engine, media, waiting } = await setup()
     const change = engine.setSemitones(2)
-    waiting[2].done()
+    await vi.waitFor(() => waiting[2].done())
     await change
     expect(media.paused).toBe(true)
   })
@@ -89,27 +117,18 @@ describe('playing a recording in another key', () => {
     const { engine, media, waiting, heard } = await setup()
     await engine.play()
     const change = engine.setSemitones(5)
-    waiting[5].fail()
+    await vi.waitFor(() => waiting[5].fail())
     await expect(change).rejects.toThrow('no memory')
     expect(await heard()).toBe('song')
     expect(media.paused).toBe(false)
   })
 
-  it('goes back to the original file without working it out again', async () => {
-    const { engine, shift, waiting, heard } = await setup()
-    const change = engine.setSemitones(4)
-    waiting[4].done()
-    await change
-    expect(await engine.setSemitones(0)).toBe(true)
-    expect(await heard()).toBe('song')
-    expect(shift).toHaveBeenCalledTimes(1)
-  })
-
   it('drops a key change meant for the previous recording', async () => {
     const { engine, waiting, heard } = await setup()
     const late = engine.setSemitones(3)
+    await vi.waitFor(() => expect(waiting[3]).toBeTruthy())
     await engine.load(new Blob(['another song']))
-    waiting[3].done()
+    await vi.waitFor(() => waiting[3].done())
     expect(await late).toBe(false)
     expect(await heard()).toBe('another song')
   })
