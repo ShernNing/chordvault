@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Guitar, Hash, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronUp, Guitar, Hash, Music2, RotateCcw } from "lucide-react";
 import { transposeKey, getCapoDisplay } from "../../lib/transposition";
 import { normalizeNashville } from "../../lib/nashville";
 import { STYLES, styleById } from "../../lib/voicings/worship";
@@ -27,6 +27,7 @@ export default function TransposeControls({
   play = null,
   onPlay = null,
   onOpenVoicings = null,
+  hasLeads = false,
 }) {
   const displayKey = originalKey ? transposeKey(originalKey, semitones) : null;
   const capoDisplay =
@@ -100,6 +101,17 @@ export default function TransposeControls({
       )}
 
       <div className='flex flex-wrap items-center gap-2 sm:ml-auto'>
+        {play && hasLeads && (
+          <Button
+            variant={play.leads ? "primary" : "secondary"}
+            size='md'
+            className='px-3'
+            aria-pressed={play.leads}
+            onClick={() => onPlay({ leads: !play.leads })}
+          >
+            <Music2 size={14} /> Lead lines
+          </Button>
+        )}
         {play && (
           <Button
             variant={play.on ? "primary" : "secondary"}

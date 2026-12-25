@@ -161,8 +161,8 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Find a song by singing, saying or typing a line, matched against the lyrics in
   the library. New Song can look a title up on MusicBrainz
 - Electric guitar parts: several per song, tone notes per section,
-  suggestions for one or two guitars worked out from the chords and sections, and a draft lick from a recorded single-note line
-  (processed on the device). Removed licks and archived parts can be restored
+  suggestions for one or two guitars worked out from the chords and sections, and lead lines found in a recording
+  (processed on the device), moved to the song's key and shown on the chart. Removed licks and archived parts can be restored
 - Practice: reference link, slow-down and named loops for a local audio file
 - Arrangement editor: reorder, repeat and cut sections
 - Read-only public share links for a song or setlist (see `SHARING.md`)

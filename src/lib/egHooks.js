@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createResource, onCacheReset } from './cache'
 import { egPartOps, setlistPlayerOps, isMissingSchema, PartConflictError } from './egOps'
-import { activeParts, legacyPart, nextPartName, nextPosition, LEGACY_PART_ID } from './egParts'
+import { activeParts, chartLeads, legacyPart, nextPartName, nextPosition, partSemitones, LEGACY_PART_ID } from './egParts'
+import { displayEntry } from './egLicks'
 import { updateSongRecord, patchSongBpm } from './hooks'
 import { supabaseSongOps } from './supabaseOps'
 import { getSongBpm } from './songDuration'
@@ -101,6 +102,22 @@ export function useEgParts(song) {
   }, [song, songId, replace])
 
   return { status, error: state.error, parts, allParts, mutatePart, createPart, reload: () => load(true) }
+}
+
+/**
+ * Lead lines to draw on the chart, or null when there are none. `semitones` and
+ * `displayKey` are the sounding key: electric players ignore the acoustic's capo.
+ */
+export function useChartLeads(song, parts, { semitones = 0, displayKey = null, capo = 0, bpm = null, playable = true } = {}) {
+  return useMemo(() => {
+    const leads = chartLeads(parts, song?.parsed_content, (e, part) =>
+      displayEntry(e, partSemitones(song, part, semitones), displayKey))
+    if (!leads.size) return null
+    // The chords beside it are capo shapes, so say which key the line is in.
+    const note = capo && displayKey ? `no capo, in ${displayKey}` : ''
+    for (const [k, list] of leads) leads.set(k, list.map((l) => ({ ...l, note, bpm, playable })))
+    return leads
+  }, [song, parts, semitones, displayKey, capo, bpm, playable])
 }
 
 /** Load parts for a whole setlist in one request (also primes useEgParts). */

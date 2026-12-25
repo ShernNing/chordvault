@@ -257,7 +257,7 @@ export function WelcomeModal({ isOpen, onClose }) {
           </div>
         )}
 
-        <div className='space-y-3 max-h-[45vh] overflow-y-auto pr-1'>
+        <div className='space-y-3 max-h-[45vh] overflow-y-auto overflow-x-hidden pr-1'>
           {steps.map((step) => (
             <StepRow key={step.title} step={step} onNavigate={onClose} />
           ))}

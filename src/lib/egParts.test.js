@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  parseLickText, notesToText, shiftNote, draftFromEntry, toStoredEntry, displayEntry,
+  parseLickText, notesToText, draftFromEntry, toStoredEntry, displayEntry, shiftEntry, lickTimes,
 } from './egLicks'
 import {
   partSemitones, nextPartName, findPartByName, partNames, removeEntry, restoreEntry, upsertEntry,
@@ -16,9 +16,8 @@ describe('lick editing while transposed', () => {
   it('keeps slides and bends (they used to be wiped)', () => {
     const e = lick('G 5/7 7\\5 B 8b 5b1')
     expect(edit(e, 2).notes).toEqual(e.notes)
-    // Even when every note is re-entered rather than untouched.
     const added = edit(e, 2, { lickText: 'e 3 ' + draftFromEntry(e, 2).lickText + ' e 5' })
-    expect(added.notes.slice(1, -1)).toEqual(e.notes)
+    expect(added.notes.slice(1, -1)).toEqual(displayEntry(e, 2).notes)
   })
 
   it('never changes untouched notes, at any transpose', () => {
@@ -28,10 +27,31 @@ describe('lick editing while transposed', () => {
     }
   })
 
-  it('changes only the edited note', () => {
+  it('what you type in a key is what you see again in that key', () => {
     const e = lick('A 22 24 G 5')
-    const text = notesToText([...draftFromEntry(e, 5).notes.slice(0, 2), { string: 3, fret: 12 }])
-    expect(edit(e, 5, { lickText: text }).notes).toEqual([...e.notes.slice(0, 2), { string: 3, fret: 7 }])
+    for (let s = -12; s <= 12; s++) {
+      const saved = edit(e, s, { lickText: 'G 7 9 B 8b' })
+      expect(notesToText(displayEntry(saved, s).notes), `semitones ${s}`).toBe('G 7 9 B 8b')
+      // Editing it again in the original key brings it back to that frame.
+      const again = edit(saved, 0, { lickText: 'G 5' })
+      expect(again.at).toBeUndefined()
+      expect(displayEntry(again, 0)).toBe(again)
+    }
+  })
+
+  it('an old-style key save moves the frame, not the notes', () => {
+    const e = lick('G 5 7')
+    const moved = shiftEntry(e, 2, 'A')
+    expect(moved.notes).toBe(e.notes)
+    expect(displayEntry(moved, 0).notes).toEqual(displayEntry(e, 2).notes)
+  })
+
+  it('keeps timing with its notes and drops it when they change', () => {
+    const e = lick('G 5 7', { times: [[0, 0.4], [0.5, 0.4]], lead: true })
+    expect(edit(e, 2, { section: 'Intro' })).toMatchObject({ times: e.times, lead: true, section: 'Intro' })
+    expect(edit(e, 2, { lickText: 'G 5' }).times).toBeUndefined()
+    expect(edit(e, 0, { lead: false })).not.toHaveProperty('lead')
+    expect(lickTimes({ ...e, notes: e.notes.slice(1) })).toBeNull()
   })
 
   it('keeps chord shapes and unknown fields on a label edit', () => {
@@ -44,10 +64,6 @@ describe('lick editing while transposed', () => {
 
   it('rejects empty drafts instead of saving over the lick', () => {
     expect(edit(lick('G 5'), 0, { lickText: '  ' })).toBeNull()
-  })
-
-  it('moves both ends of a slide by the same octave', () => {
-    expect(shiftNote({ string: 0, fret: 22, slideTo: 24 }, 1)).toEqual({ string: 0, fret: 11, slideTo: 13 })
   })
 
   it('identity display when nothing is shifted', () => {

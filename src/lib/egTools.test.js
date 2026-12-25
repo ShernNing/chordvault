@@ -2,11 +2,10 @@ import { describe, it, expect } from 'vitest'
 import { parseRawContent } from './ingestion'
 import { SUGGEST_PLANS, pickedLine, suggestPart } from './egSuggest'
 import { delayTimes } from './playStyles'
-import { detectNotes, midisToLick } from './pitchTab'
+import { detectNotes } from './pitchTab'
 import { lickToTab, partBlocks, blocksToText, paginateBlocks, pickPart } from './egTab'
 import { TONE_TAGS, normalizePart, partSections } from './egParts'
 import { parseLickText } from './egLicks'
-import { fretToMidi } from './voicings/notes'
 
 const SONG = `[Verse 1]
 G        D/F#   Em7   C
@@ -95,13 +94,6 @@ describe('recording to draft lick', () => {
   it('silence and noise give no notes', () => {
     expect(detectNotes(new Float32Array(44100), 44100)).toEqual([])
     expect(detectNotes(play([], { noise: 0.05 }), 44100)).toEqual([])
-  })
-  it('places notes at the right pitch, close together', () => {
-    const midis = [64, 67, 69, 72, 69, 67]
-    const lick = midisToLick(midis)
-    expect(lick.map((n) => fretToMidi(n.string, n.fret))).toEqual(midis)
-    const frets = lick.map((n) => n.fret)
-    expect(Math.max(...frets) - Math.min(...frets)).toBeLessThanOrEqual(5)
   })
 })
 

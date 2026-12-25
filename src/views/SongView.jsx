@@ -53,7 +53,7 @@ import {
 } from "../lib/ingestion";
 import { cycleNashville } from "../lib/nashville";
 import { shiftEntry } from "../lib/egLicks";
-import { useEgParts, useSongBpm } from "../lib/egHooks";
+import { useChartLeads, useEgParts, useSongBpm } from "../lib/egHooks";
 import { usePlayStyle } from "../lib/usePlayStyle";
 import { chartNotes } from "../lib/playStyles";
 import { shiftStore } from "../lib/voicings/inlineVoicings";
@@ -127,6 +127,15 @@ export default function SongView() {
     toast.error(`Tempo not shared: ${e?.message || e}`),
   );
   const eg = useEgParts(song);
+  const soundingKey = song?.original_key
+    ? transposeKey(song.original_key, transpose.semitones)
+    : null;
+  const leads = useChartLeads(song, eg.parts, {
+    semitones: transpose.semitones,
+    displayKey: soundingKey,
+    capo: transpose.capo,
+    bpm: song?.bpm,
+  });
   const [stageEg, setStageEg] = useLocalStorage("cv-eg-stage", false);
   const [showPractice, setShowPractice] = useState(false);
   const [showPerform, setShowPerform] = useState(false);
@@ -178,9 +187,7 @@ export default function SongView() {
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (!song) return <ErrorState message='Song not found' />;
 
-  const displayKey = song.original_key
-    ? transposeKey(song.original_key, transpose.semitones)
-    : null;
+  const displayKey = soundingKey;
 
   // Chords to display = shape key (shifted down by capo frets)
   const shapeKey = getCapoShapeKey(displayKey, transpose.capo);
@@ -636,6 +643,7 @@ export default function SongView() {
           play={play}
           onPlay={setPlay}
           onOpenVoicings={() => setShowVoicingsPanel(true)}
+          hasLeads={!!leads}
         />
       </div>
 
@@ -818,6 +826,7 @@ export default function SongView() {
         voicings={play.on && play.shapes}
         voicingStyle={play.style}
         sectionNotes={sectionNotes}
+        sectionLeads={play.leads ? leads : null}
         voicingStore={song.inline_voicings || null}
         onSaveVoicings={canEdit ? handleSaveVoicings : null}
       />
@@ -1268,6 +1277,7 @@ function ChordSheetPage({
   voicingStore = null,
   onSaveVoicings = null,
   sectionNotes = null,
+  sectionLeads = null,
 }) {
   const measureRef = React.useRef(null);
   const [isOverflowing, setIsOverflowing] = React.useState(false);
@@ -1305,6 +1315,7 @@ function ChordSheetPage({
           voicingStore={voicingStore}
           onSaveVoicings={onSaveVoicings}
           sectionNotes={sectionNotes}
+          sectionLeads={sectionLeads}
         />
       </div>
 

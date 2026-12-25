@@ -2,7 +2,7 @@
 // Supports strum (down/up), arpeggio, single chord, tunable speed + sustain.
 
 import { Chord, Note } from 'tonal'
-import { voicingPitches } from './notes'
+import { fretToMidi, voicingPitches } from './notes'
 
 let _tonePromise = null
 let _synthPromise = null
@@ -74,6 +74,53 @@ export async function playVoicing(frets, options = {}) {
   })
 
   await new Promise(res => setTimeout(res, (opts.speedMs * pitches.length) + 120))
+}
+
+// ─── Single-note line playback ───────────────────────────────────────────────
+
+const BEND_SEC = 0.12
+
+/**
+ * Play a line of { string, fret, slideTo?, bend? }. `times` is [[start, seconds]]
+ * per note; without it the line plays in even eighths at `bpm`.
+ * Resolves to a stop() function; onEnd fires when it finishes by itself.
+ */
+export async function playLine(notes, { times = null, bpm = 90, onEnd } = {}) {
+  const Tone = await getTone()
+  await Tone.start()
+  // Its own voice, so stopping cuts notes that are still queued.
+  const synth = new Tone.PolySynth(Tone.Synth, {
+    oscillator: { type: 'triangle' },
+    envelope: { attack: 0.005, decay: 0.5, sustain: 0.2, release: 0.5 },
+  }).toDestination()
+  synth.volume.value = -8
+  const eighth = 30 / (bpm || 90)
+  const now = Tone.now() + 0.08
+  let end = 0
+  notes.forEach((n, i) => {
+    const [start, len] = times?.[i] || [i * eighth, eighth]
+    const midi = fretToMidi(n.string, n.fret)
+    const target = n.slideTo != null ? fretToMidi(n.string, n.slideTo) : n.bend ? midi + n.bend : null
+    const freq = (m) => Tone.Frequency(m, 'midi').toFrequency()
+    if (target == null) {
+      synth.triggerAttackRelease(freq(midi), Math.max(0.12, len), now + start)
+    } else {
+      const first = Math.min(BEND_SEC, len / 2)
+      synth.triggerAttackRelease(freq(midi), first, now + start)
+      synth.triggerAttackRelease(freq(target), Math.max(0.12, len - first), now + start + first)
+    }
+    end = Math.max(end, start + len)
+  })
+  let done = false
+  const finish = () => {
+    if (done) return false
+    done = true
+    clearTimeout(timer)
+    synth.dispose()
+    return true
+  }
+  const timer = setTimeout(() => finish() && onEnd?.(), (end + 0.7) * 1000)
+  return finish
 }
 
 // ─── Chord progression playback (strum the whole song) ───────────────────────

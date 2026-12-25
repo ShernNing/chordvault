@@ -3,12 +3,15 @@
 // Pure (no React) so the round trip can be unit-tested.
 //
 //   chord: { id, type:'chord', chord, frets:[6], label, section }
-//   lick:  { id, type:'lick', notes:[{ string, fret, slideTo?, bend? }], label, section }
+//   lick:  { id, type:'lick', notes:[{ string, fret, slideTo?, bend? }], label, section,
+//            at?, times?, lead?, heard? }
 //     string 0 = low E … 5 = high e; bend in semitones (2 = full)
+//     at: transpose it was written at; times: [[start, seconds]] per note
+//     lead: show it on the chart; heard: key of the recording it came from
 
 import { transposeChord } from './transposition'
 import { bestTransposeFrets } from './voicings/transpose'
-import { smartTransposeLick } from './voicings/lickTranspose'
+import { moveLine } from './voicings/fingering'
 
 export const STRING_LABELS = ['E', 'A', 'D', 'G', 'B', 'e']
 export const MAX_FRET_INPUT = 24
@@ -90,33 +93,20 @@ export function notesToText(notes) {
 
 // ─── Frames ─────────────────────────────────────────────────────────────────
 
-const inRange = (f) => f >= 0 && f <= MAX_FRET_INPUT
-
-function wrapFret(f) {
-  let r = f
-  while (r < 0) r += 12
-  while (r > MAX_FRET_INPUT) r -= 12
-  return r
+// A lick is saved exactly as played, with `at`: how far the part was transposed
+// when it was written (absent = not at all). Showing it moves it by the
+// difference, so nothing saved is ever recalculated and what you type in one key
+// is what you see again in that key.
+const lickShift = (e, semitones) => {
+  let s = semitones - (e.at || 0)
+  while (s > 12) s -= 12
+  while (s < -12) s += 12
+  return s
 }
 
-/**
- * Same-string shift by `semitones`, octave-wrapped onto the neck. Keeps bends,
- * and moves both ends of a slide by the same octave so its size is unchanged.
- */
-export function shiftNote(n, semitones) {
-  const out = { string: n.string }
-  const fret = n.fret + semitones
-  if (n.slideTo == null) {
-    out.fret = wrapFret(fret)
-  } else {
-    const to = n.slideTo + semitones
-    const octave = [0, 12, -12].find((o) => inRange(fret + o) && inRange(to + o))
-    out.fret = octave != null ? fret + octave : wrapFret(fret)
-    out.slideTo = octave != null ? to + octave : wrapFret(to)
-  }
-  if (n.bend != null) out.bend = n.bend
-  return out
-}
+/** [[start, seconds]] per note when known and still matching the notes. */
+export const lickTimes = (e) =>
+  Array.isArray(e?.times) && e.times.length === e.notes?.length ? e.times : null
 
 function shiftChordEntry(e, semitones, displayKey) {
   return {
@@ -130,55 +120,23 @@ function shiftChordEntry(e, semitones, displayKey) {
 export function shiftEntry(e, semitones, displayKey) {
   if (!semitones) return e
   return entryType(e) === 'lick'
-    ? { ...e, notes: (e.notes || []).map((n) => shiftNote(n, semitones)) }
+    ? { ...e, at: (e.at || 0) - semitones }
     : shiftChordEntry(e, semitones, displayKey)
 }
 
-/** Read-only view of an entry: off-neck lick notes move to playable positions. */
+/** An entry as shown at this transpose. Lines are re-fingered when that plays better. */
 export function displayEntry(e, semitones, displayKey) {
-  if (!semitones) return e
-  return entryType(e) === 'lick'
-    ? { ...e, notes: smartTransposeLick(e.notes || [], semitones) }
-    : shiftChordEntry(e, semitones, displayKey)
+  if (entryType(e) !== 'lick') return semitones ? shiftChordEntry(e, semitones, displayKey) : e
+  const s = lickShift(e, semitones)
+  return s ? { ...e, notes: moveLine(e.notes, s, { times: lickTimes(e) }) } : e
 }
 
-/** Editor seed for an entry. toStoredEntry() is its inverse. */
+/** Editor seed for an entry: exactly what is on screen. toStoredEntry() saves it. */
 export function draftFromEntry(e, semitones, displayKey) {
-  const live = shiftEntry(e, semitones, displayKey)
+  const live = displayEntry(e, semitones, displayKey)
   return entryType(live) === 'lick'
     ? { ...live, notes: (live.notes || []).map((n) => ({ ...n })), lickText: notesToText(live.notes) }
     : { ...live, frets: live.frets.slice(), _displayKey: displayKey }
-}
-
-const sameNote = (a, b) =>
-  a.string === b.string &&
-  a.fret === b.fret &&
-  (a.slideTo ?? null) === (b.slideTo ?? null) &&
-  (a.bend ?? null) === (b.bend ?? null)
-
-/**
- * Displayed notes → stored notes. Notes the user didn't touch (the matching head
- * and tail) keep their stored value exactly: shifting there and back can wrap an
- * octave, so recomputing them would silently change the lick.
- */
-export function toStoredNotes(draftNotes, storedNotes, semitones) {
-  if (!semitones) return draftNotes
-  const stored = storedNotes || []
-  const seed = stored.map((n) => shiftNote(n, semitones))
-  const max = Math.min(seed.length, draftNotes.length)
-  let head = 0
-  while (head < max && sameNote(seed[head], draftNotes[head])) head++
-  let tail = 0
-  while (
-    tail < max - head &&
-    sameNote(seed[seed.length - 1 - tail], draftNotes[draftNotes.length - 1 - tail])
-  ) tail++
-  return draftNotes.map((n, i) => {
-    if (i < head) return stored[i]
-    const fromEnd = draftNotes.length - i
-    if (fromEnd <= tail) return stored[stored.length - fromEnd]
-    return shiftNote(n, -semitones)
-  })
 }
 
 /**
@@ -196,7 +154,19 @@ export function toStoredEntry(draft, original, semitones, storedKey) {
   if (entryType(draft) === 'lick') {
     const notes = parseLickText(draft.lickText || '')
     if (!notes.length) return null
-    return { ...base, type: 'lick', notes: toStoredNotes(notes, original?.notes, semitones) }
+    const out = { ...base, type: 'lick' }
+    if (draft.lead) out.lead = true
+    else delete out.lead
+    if (draft.heard) out.heard = draft.heard
+    // Only the label, section or chart setting changed: leave the notes alone.
+    if (original && notesToText(displayEntry(original, semitones).notes) === notesToText(notes)) return out
+    out.notes = notes
+    if (semitones) out.at = semitones
+    else delete out.at
+    // Timing belongs to the notes it was heard with.
+    if (draft.times?.length === notes.length) out.times = draft.times
+    else delete out.times
+    return out
   }
   const chord = (draft.chord || '').trim()
   if (!chord) return null

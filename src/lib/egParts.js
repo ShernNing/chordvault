@@ -156,6 +156,30 @@ export function partSections(part, parsedContent = null) {
     .map(({ v }) => v)
 }
 
+/**
+ * Lines marked for the chart: Map<line index of the section header, leads>, each
+ * { entry, part } moved to the key on screen. `show(entry, part)` does the moving.
+ * Every heading with the same name gets them, so a repeated intro shows it twice.
+ */
+export function chartLeads(parts, parsedContent, show) {
+  const bySection = new Map()
+  for (const part of activeParts(parts)) {
+    for (const e of part.entries) {
+      if (e.type !== 'lick' || !e.lead || !sectionName(e.section)) continue
+      const key = sectionKey(e.section)
+      if (!bySection.has(key)) bySection.set(key, [])
+      bySection.get(key).push({ entry: show(e, part), part: part.name })
+    }
+  }
+  const out = new Map()
+  if (!bySection.size) return out
+  ;(parsedContent || []).forEach((l, i) => {
+    const leads = l?.type === 'section_header' && bySection.get(sectionKey(l.text))
+    if (leads) out.set(i, leads)
+  })
+  return out
+}
+
 /** Distinct section names in the song, for the section picker. */
 export function songSectionNames(parsedContent) {
   const seen = new Map()

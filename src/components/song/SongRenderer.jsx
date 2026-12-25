@@ -10,6 +10,7 @@ import {
   withPicks,
 } from "../../lib/voicings/inlineVoicings";
 import InlineVoicingRow from "./InlineVoicingRow";
+import { ChartLeads } from "./EgEntryView";
 import {
   PRINT_SONG_GAP,
   PRINT_COL_GAP,
@@ -267,6 +268,7 @@ export default function SongRenderer({
   voicingStore = null,
   onSaveVoicings = null,
   sectionNotes = null,
+  sectionLeads = null,
 }) {
   const [overrides, setOverrides] = useState({});
   const [voicingOverrides, setVoicingOverrides] = useState({});
@@ -511,6 +513,7 @@ export default function SongRenderer({
         nashMode={nashMode}
         voicingRow={voicingRow}
         note={sectionNotes?.get(group.index) ?? null}
+        leads={!printMode ? (sectionLeads?.get(group.index) ?? null) : null}
       />
     );
   };
@@ -595,6 +598,7 @@ function RenderLine({
   nashMode = "off",
   voicingRow = null,
   note = null,
+  leads = null,
 }) {
   switch (line.type) {
     case "section_header":
@@ -607,6 +611,7 @@ function RenderLine({
               {note.text}
             </span>
           )}
+          {leads && <ChartLeads leads={leads} />}
         </div>
       );
 

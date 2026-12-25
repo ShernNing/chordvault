@@ -66,6 +66,11 @@ removing a part sets `archived_at`. There is no delete policy.
 Everyone signed in reads and adds their own; the author, the song's leader and
 superusers edit. `version` is an optimistic lock.
 
+Lick entries may also carry `at` (how far the part was transposed when the lick
+was written, so it is shown moved by the difference), `times` (`[[start, seconds]]`
+per note), `lead` (show it on the chart under its section) and `heard` (key of the
+recording it came from). See `src/lib/egLicks.js`.
+
 ### setlist_players (migration 20261225010000)
 Player name + part name per setlist; `user_id` is set by "That's me".
 

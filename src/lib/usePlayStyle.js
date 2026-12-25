@@ -6,7 +6,7 @@ import { DEFAULT_STYLE, STYLES } from './voicings/worship'
 // are on screen together and must change together.
 const KEY = 'cv-play-style'
 const NOTES = ['chart', 'side', 'off']
-const DEFAULTS = { on: false, style: DEFAULT_STYLE, shapes: true, notes: 'chart' }
+const DEFAULTS = { on: false, style: DEFAULT_STYLE, shapes: true, notes: 'chart', leads: true }
 
 function clean(v) {
   const s = { ...DEFAULTS, ...(v && typeof v === 'object' ? v : {}) }
@@ -44,7 +44,7 @@ function subscribe(fn) {
   }
 }
 
-/** [{ on, style, shapes, notes: 'chart' | 'side' | 'off' }, set(patch)] */
+/** [{ on, style, shapes, notes: 'chart' | 'side' | 'off', leads }, set(patch)]. `leads` works without `on`. */
 export function usePlayStyle() {
   const value = useSyncExternalStore(subscribe, read, () => DEFAULTS)
   const set = useCallback((patch) => {

@@ -37,7 +37,7 @@ import EgStagePanel from "../song/EgStagePanel";
 import { usePlayStyle } from "../../lib/usePlayStyle";
 import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
-import { useSetlistEgParts, useSetlistPlayers, useSongBpm } from "../../lib/egHooks";
+import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm } from "../../lib/egHooks";
 import { Button, Tooltip, Badge } from "../ui";
 
 function slotDisplay(slot) {
@@ -94,6 +94,14 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
         : null,
     [play, song?.parsed_content],
   );
+  const { parts } = useEgParts(song);
+  const slotKey = slot ? slotDisplay(slot) : {};
+  const leads = useChartLeads(song, parts, {
+    semitones: (slotKey.shapeSemitones || 0) + (slotKey.capo || 0),
+    displayKey: slotKey.displayKey,
+    capo: slotKey.capo,
+    playable: false,
+  });
 
   // Keep the screen awake for the whole set; hide floating app chrome.
   useWakeLock(true);
@@ -343,6 +351,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
             fontSize={fontSize}
             nashville={nashville}
             sectionNotes={sectionNotes}
+            sectionLeads={play.leads ? leads : null}
           />
           {/* tail space so the last lines can scroll up into view */}
           <div className='h-[40vh]' />

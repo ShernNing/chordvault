@@ -8,14 +8,15 @@ import {
   Guitar,
   Archive,
   ArchiveRestore,
+  Music2,
   RotateCcw,
   Wand2,
   FileDown,
   SlidersHorizontal,
 } from "lucide-react";
 import FretboardDiagram from "../voicings/FretboardDiagram";
-import { EntryBody, LickTabStrip, ToneNote } from "./EgEntryView";
-import LickRecorder from "./LickRecorder";
+import { EntryBody, LickTabStrip, PlayLineButton, ToneNote } from "./EgEntryView";
+import LeadLineFinder from "./LeadLineFinder";
 import { fretKey, rankShapes } from "../../lib/voicings/worship";
 import { transposeKey } from "../../lib/transposition";
 import {
@@ -114,6 +115,7 @@ export default function ElectricGuitarNotesPanel({
   const [saving, setSaving] = useState(false);
   const [toneSection, setToneSection] = useState(null);
   const [suggesting, setSuggesting] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [showRemoved, setShowRemoved] = useState(false);
   const [renaming, setRenaming] = useState(null);
@@ -226,6 +228,22 @@ export default function ElectricGuitarNotesPanel({
     if (ok) setDraft(keepAdding ? emptyDraft(entryType(draft), entry.section) : null);
   };
 
+  // The line arrives in the key on screen; toStoredEntry notes that key with it.
+  const addLead = async ({ notes, times, heard, section }, where) => {
+    const target = where === "part" ? part : null;
+    const entry = toStoredEntry(
+      { type: "lick", lickText: notesToText(notes), times, heard, section, label: "", lead: true },
+      null,
+      target ? shift : semitones,
+    );
+    if (!entry) return;
+    const done = `Lead line added to ${section}`;
+    if (target) {
+      if (await attempt(() => eg.mutatePart(target.id, (p) => upsertEntry(p, entry)), done))
+        setFinding(false);
+    } else if (await addPart({ entries: [entry] }, done)) setFinding(false);
+  };
+
   const exportPart = async () => {
     try {
       const { exportEgPartsPdf } = await import("../../lib/egPdf");
@@ -336,9 +354,23 @@ export default function ElectricGuitarNotesPanel({
                 variant='ghost'
                 size='sm'
                 aria-expanded={suggesting}
-                onClick={() => setSuggesting((v) => !v)}
+                onClick={() => {
+                  setSuggesting((v) => !v);
+                  setFinding(false);
+                }}
               >
                 <Wand2 size={13} /> Suggest
+              </Button>
+              <Button
+                variant='ghost'
+                size='sm'
+                aria-expanded={finding}
+                onClick={() => {
+                  setFinding((v) => !v);
+                  setSuggesting(false);
+                }}
+              >
+                <Music2 size={13} /> Lead line
               </Button>
             </>
           )}
@@ -379,6 +411,19 @@ export default function ElectricGuitarNotesPanel({
                 Add as a new part
               </button>
             </Notice>
+          )}
+
+          {finding && (
+            <LeadLineFinder
+              songId={song.id}
+              songKey={displayKey}
+              sections={songSections}
+              partName={editable ? part?.name : null}
+              bpm={song.bpm}
+              saving={saving}
+              onAdd={addLead}
+              onClose={() => setFinding(false)}
+            />
           )}
 
           {suggesting && (
@@ -491,6 +536,7 @@ export default function ElectricGuitarNotesPanel({
                   <EntryCard
                     key={entry.id}
                     entry={displayEntry(entry, shift, displayKey)}
+                    bpm={song.bpm}
                     onEdit={
                       editable
                         ? () =>
@@ -541,6 +587,7 @@ export default function ElectricGuitarNotesPanel({
                 <div key={entry.id} className='opacity-80'>
                   <EntryCard
                     entry={displayEntry(entry, shift, displayKey)}
+                    bpm={song.bpm}
                     onRestore={
                       editable
                         ? () =>
@@ -777,15 +824,16 @@ function AddTone({ sections, saving, onSave }) {
 
 // ─── Entry card display ───────────────────────────────────────────────────
 
-function EntryCard({ entry, onEdit, onRemove, onRestore }) {
+function EntryCard({ entry, bpm = null, onEdit, onRemove, onRestore }) {
   const type = entryType(entry);
   return (
     <article className='p-2 border border-[var(--color-border)] rounded bg-[var(--color-bg-warm)]'>
       <div className='flex items-start justify-between gap-2 mb-1'>
         <div className='flex items-center gap-1.5 min-w-0'>
           <span className='text-[9px] uppercase tracking-wide px-1 py-0.5 rounded bg-[var(--color-bg)] text-[var(--color-ink-soft)]'>
-            {type}
+            {entry.lead ? "lead line" : type}
           </span>
+          {type === "lick" && <PlayLineButton entry={entry} bpm={bpm} size='xs' />}
           {type === "chord" && (
             <span className='font-mono text-sm font-bold text-[var(--color-ink)] truncate'>
               {entry.chord}
@@ -858,6 +906,18 @@ function EntryEditor({
         <ChordEditor draft={draft} setDraft={setDraft} />
       ) : (
         <LickEditor draft={draft} setDraft={setDraft} />
+      )}
+
+      {type === "lick" && (
+        <label className='flex items-center gap-2 text-xs text-[var(--color-ink-soft)]'>
+          <input
+            type='checkbox'
+            checked={!!draft.lead}
+            onChange={(e) => setDraft({ ...draft, lead: e.target.checked })}
+            className='w-4 h-4 accent-[var(--color-ink)]'
+          />
+          Show on the chart, under its section
+        </label>
       )}
 
       <div>
@@ -1139,10 +1199,6 @@ function LickEditor({ draft, setDraft }) {
 
   return (
     <>
-      <LickRecorder
-        onNotes={(found) => updateNotes([...notes, ...found])}
-      />
-
       <FretboardClickGrid
         notes={notes}
         onAdd={addNote}
