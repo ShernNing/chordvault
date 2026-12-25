@@ -1,0 +1,139 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createRecordingEngine } from './recordingEngine'
+import { loopTarget, nextSpeed } from './practice'
+import { canShift } from './shift'
+
+export const NO_LOOP = { a: null, b: null }
+export const loopReady = (loop) => loop.a != null && loop.b != null && loop.b - loop.a >= 0.2
+
+/**
+ * One recording (`blob`, or null) heard `semitones` away from its own key.
+ * `onShiftError` runs when this device can't change its key; it plays on as it was.
+ */
+export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
+  const engineRef = useRef(null)
+  const [loadedBlob, setLoadedBlob] = useState(null)
+  const [playing, setPlaying] = useState(false)
+  const [time, setTime] = useState(0)
+  const [length, setLength] = useState(0)
+  const [speed, setSpeed] = useState(1)
+  const [loop, setLoop] = useState(NO_LOOP)
+  const [faster, setFaster] = useState(0) // speed up every n rounds; 0 = off
+  const [round, setRound] = useState(0)
+  const [shifting, setShifting] = useState(false)
+  const [error, setError] = useState(null)
+
+  // The frame loop and the engine's callbacks outlive a render.
+  const live = useRef({})
+  live.current = { loop, faster, onShiftError }
+  const roundRef = useRef(0)
+
+  // One more time round: maybe a little faster.
+  const nextRound = useCallback(() => {
+    const n = ++roundRef.current
+    setRound(n)
+    if (live.current.faster) setSpeed((s) => nextSpeed(s, n, live.current.faster))
+  }, [])
+
+  useEffect(() => {
+    const engine = createRecordingEngine({
+      onChange: () => {
+        setPlaying(engine.playing)
+        setLength((was) => engine.length || was)
+      },
+      onEnded: () => {
+        // A loop ending exactly at the end of the file.
+        const { loop } = live.current
+        if (!loopReady(loop)) return
+        nextRound()
+        engine.seek(loop.a)
+        engine.play().catch(() => {})
+      },
+    })
+    engineRef.current = engine
+    return () => {
+      engineRef.current = null
+      engine.destroy()
+    }
+  }, [nextRound])
+
+  useEffect(() => {
+    setLoadedBlob(null)
+    setPlaying(false)
+    setTime(0)
+    setLength(0)
+    setLoop(NO_LOOP)
+    setError(null)
+    if (!blob) {
+      engineRef.current.pause()
+      return undefined
+    }
+    let alive = true
+    engineRef.current
+      .load(blob)
+      .then((ok) => alive && ok && setLoadedBlob(blob))
+      .catch((e) => alive && setError(e))
+    return () => {
+      alive = false
+    }
+  }, [blob])
+
+  const tooLong = !canShift(length)
+  const loaded = !!blob && loadedBlob === blob
+  const wanted = tooLong ? 0 : semitones
+  useEffect(() => {
+    if (!loaded) return undefined
+    let alive = true
+    setShifting(true)
+    engineRef.current
+      .setSemitones(wanted)
+      .catch(() => alive && live.current.onShiftError?.())
+      .finally(() => alive && setShifting(false))
+    return () => {
+      alive = false
+    }
+  }, [loaded, wanted])
+
+  useEffect(() => engineRef.current.setSpeed(speed), [speed])
+
+  useEffect(() => {
+    roundRef.current = 0
+    setRound(0)
+  }, [loop, faster])
+
+  // timeupdate fires only ~4×/s, too coarse for a tight loop, so check per frame.
+  useEffect(() => {
+    if (!playing) return undefined
+    let raf
+    const tick = () => {
+      const engine = engineRef.current
+      if (engine) {
+        const back = loopTarget(engine.time, live.current.loop)
+        if (back != null) {
+          engine.seek(back)
+          nextRound()
+        }
+        setTime(back ?? engine.time)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, nextRound])
+
+  const seek = useCallback((t) => {
+    engineRef.current?.seek(t)
+    setTime(t)
+  }, [])
+  const toggle = useCallback(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    if (engine.playing) engine.pause()
+    else engine.play().catch(setError)
+  }, [])
+
+  return {
+    loaded, playing, time, length, speed, loop, faster, round, shifting, tooLong, error,
+    toggle, seek, setSpeed, setLoop, setFaster,
+  }
+}
