@@ -106,6 +106,12 @@
 .group:has(:focus-visible) > .cv-tooltip {
   opacity: 1;
 }
+/* Touch screens never show it on hover, and near an edge it widens the page. */
+@media (hover: none) {
+  .group:not(:has(:focus-visible)) > .cv-tooltip {
+    display: none;
+  }
+}
 
 /* ─── Safe areas (iOS notch / home indicator, viewport-fit=cover) ────── */
 .safe-top {

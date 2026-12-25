@@ -691,6 +691,7 @@ export default function SongView() {
       {showPractice && (
         <PracticePanel
           song={song}
+          songKey={displayKey}
           onSaveReference={
             canEdit ? (reference_url) => update({ reference_url }) : null
           }

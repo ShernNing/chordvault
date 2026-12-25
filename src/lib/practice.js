@@ -18,6 +18,16 @@ export function loopTarget(time, loop) {
   return time >= loop.b ? loop.a : null
 }
 
+export const SPEED_STEP = 0.05
+/**
+ * Speed for the next time round a loop: up a step after every `every` rounds,
+ * until full speed. `round` is how many rounds have been played.
+ */
+export function nextSpeed(speed, round, every) {
+  if (!every || round % every !== 0) return speed
+  return Math.min(Math.max(1, speed), Math.round((speed + SPEED_STEP) * 100) / 100)
+}
+
 /** m:ss, or m:ss.t with one decimal. Truncates, so 59.99 never shows as 60. */
 export const clockText = (sec, decimals = 0) => {
   const rest = Math.floor((sec % 60) * 10 ** decimals) / 10 ** decimals

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { compare, makeBand } from './testBand'
-import { hearLine, keyMove, lineWeights, placeLine, rankKeys, withoutStrays } from './leadLine'
+import { hearLine, keyMove, keysOfRecording, lineWeights, placeLine, rankKeys, withoutStrays } from './leadLine'
 import { fretToMidi } from './voicings/notes'
 
 const G = [55, 59, 62], D = [62, 66, 69], EM = [64, 67, 71], C = [60, 64, 67]
@@ -43,6 +43,11 @@ describe('hearing a lead line', () => {
     const r = await hearLine(band.samples, band.rate, { from: 13, to: 17.5 })
     expect(compare([74, 76, 79], r.notes.map((n) => n.midi)).found).toBe(1)
     expect(r.keys[0].key).toBe('G')
+  }, 20000)
+
+  it('names the key of a whole recording', async () => {
+    const band = makeBand({ lead: SLOW, chords: CHORDS, cents: 200 })
+    expect((await keysOfRecording(band.samples, band.rate, 'G'))[0].key).toBe('A')
   }, 20000)
 
   it('drops a lone note far from the rest', () => {

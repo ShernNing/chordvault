@@ -113,6 +113,15 @@ export function withoutStrays(notes) {
   })
 }
 
+/** Likely keys of a whole recording, best first, judged from a minute in its middle. */
+export async function keysOfRecording(input, inputRate, songKey = null) {
+  const { samples, sampleRate } = toMelodyRate(input, inputRate)
+  const want = Math.min(samples.length, KEY_SECONDS * sampleRate)
+  const start = Math.floor((samples.length - want) / 2)
+  const frames = await spectra(samples.subarray(start, start + want))
+  return rankKeys(withoutFloor(chromaOf(frames, tuningOf(frames))), songKey)
+}
+
 // Reverb and drums put a little of everything in the mix; judge what stands out.
 const withoutFloor = (w) => {
   const floor = [...w].sort((a, b) => a - b)[2]

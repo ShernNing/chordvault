@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { cleanUrl, loopTarget, clockText } from './practice'
+import { cleanUrl, loopTarget, clockText, nextSpeed } from './practice'
+import { encodeWav, pitchRatio } from './pitchAudio'
 import { recordingChoices } from './musicbrainz'
 import { buildLyricIndex, findByLyrics, words } from './findSong'
 import { getSongBpm } from './songDuration'
@@ -21,6 +22,21 @@ describe('practice', () => {
     expect(clockText(65.9)).toBe('1:05')
     expect(clockText(61.57, 1)).toBe('1:01.5')
     expect(clockText(59.99)).toBe('0:59')
+  })
+  it('speeds a loop up a step at a time and stops at full speed', () => {
+    let speed = 0.85
+    const seen = []
+    for (let round = 1; round <= 10; round++) seen.push(speed = nextSpeed(speed, round, 2))
+    expect(seen).toEqual([0.85, 0.9, 0.9, 0.95, 0.95, 1, 1, 1, 1, 1])
+    expect(nextSpeed(0.6, 3, 0)).toBe(0.6)
+  })
+  it('writes a WAV a player can read', async () => {
+    const wav = new DataView(await encodeWav([new Float32Array([0, 1, -2]), new Float32Array(3)], 48000).arrayBuffer())
+    expect(wav.byteLength).toBe(44 + 12)
+    expect(wav.getUint32(24, true)).toBe(48000)
+    expect([44, 48, 52].map((at) => wav.getInt16(at, true))).toEqual([0, 32767, -32767])
+    expect(pitchRatio(12)).toBe(2)
+    expect(pitchRatio(-2) * pitchRatio(2)).toBeCloseTo(1)
   })
   it('band tempo beats the device tempo', () => {
     expect(getSongBpm({ id: 'x', bpm: 72 })).toBe(72)

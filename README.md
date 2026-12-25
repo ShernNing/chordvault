@@ -163,7 +163,7 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Electric guitar parts: several per song, tone notes per section,
   suggestions for one or two guitars worked out from the chords and sections, and lead lines found in a recording
   (processed on the device), moved to the song's key and shown on the chart. Removed licks and archived parts can be restored
-- Practice: reference link, slow-down and named loops for a local audio file
+- Practice: reference link, and a local audio file you can slow down, loop (speeding up each round) and hear in the chart's key
 - Arrangement editor: reorder, repeat and cut sections
 - Read-only public share links for a song or setlist (see `SHARING.md`)
 - Roles: member / leader / superuser (see `ROLES.md`)
