@@ -15,6 +15,7 @@ const Setlists = lazy(() => import('./views/Setlists'))
 const SetlistView = lazy(() => import('./views/SetlistView'))
 const ImportView = lazy(() => import('./views/ImportView'))
 const ChordVoicings = lazy(() => import('./views/ChordVoicings'))
+const Transpose = lazy(() => import('./views/Transpose'))
 const Stats = lazy(() => import('./views/Stats'))
 const Profile = lazy(() => import('./views/Profile'))
 const ShareView = lazy(() => import('./views/ShareView'))
@@ -49,6 +50,7 @@ function AnimatedRoutes() {
             <Route path="/setlists/:id" element={<SetlistView />} />
             <Route path="/import" element={<ImportView />} />
             <Route path="/voicings" element={<ChordVoicings />} />
+            <Route path="/transpose" element={<Transpose />} />
             <Route path="/stats" element={<Stats />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/share/:token" element={<ShareView />} />

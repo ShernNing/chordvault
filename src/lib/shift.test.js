@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canShift, clampShift, relativeKey, shiftFor } from './shift'
+import { canShift, clampShift, keyChoices, keyLabel, relativeKey, shiftFor } from './shift'
 
 describe('moving a recording to another key', () => {
   it('stays within an octave either way', () => {
@@ -20,5 +20,20 @@ describe('moving a recording to another key', () => {
     expect(shiftFor({ key: 'E', match: false, shift: -4 }, 'G')).toBe(-4)
     // Saved before fixed moves existed.
     expect(shiftFor({ key: 'E', match: false }, 'G')).toBe(0)
+  })
+  it('offers all twelve keys, naming the minor each could be', () => {
+    expect(new Set(keyChoices()).size).toBe(12)
+    expect(keyChoices()[0]).toBe('C')
+    expect(keyLabel('E')).toBe('E (or C#m)')
+    expect(keyLabel('Em')).toBe('Em (or G)')
+  })
+  it('always goes the shorter way to a chosen key', () => {
+    for (const a of keyChoices()) {
+      for (const b of keyChoices()) {
+        const n = shiftFor({ key: a, match: true }, b)
+        expect(n).toBeGreaterThanOrEqual(-5)
+        expect(n).toBeLessThanOrEqual(6)
+      }
+    }
   })
 })

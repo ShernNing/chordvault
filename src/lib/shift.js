@@ -1,6 +1,7 @@
 // How far a recording is moved, and between which keys.
 import { Key } from 'tonal'
 import { keyMove } from './leadLine'
+import { transposeKey } from './transposition'
 
 export const MAX_SHIFT = 12
 export const MAX_SHIFT_SECONDS = 1200
@@ -24,3 +25,9 @@ export function shiftFor({ key, match, shift = 0 }, songKey) {
   if (!match) return clampShift(shift)
   return key && songKey ? keyMove(key, songKey) : 0
 }
+
+/** The twelve keys to choose from, spelled the way a heard key is. */
+export const keyChoices = () => Array.from({ length: 12 }, (_, n) => transposeKey('C', n))
+
+/** Listening can't tell a major key from the minor with the same notes, so name both. */
+export const keyLabel = (key) => `${key} (or ${relativeKey(key)})`

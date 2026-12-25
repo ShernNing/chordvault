@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  AudioLines,
   Music2,
   ListMusic,
   LayoutGrid,
@@ -49,6 +50,7 @@ const NAV_ITEMS = [
   { to: "/", label: "Library", icon: LayoutGrid, exact: true },
   { to: "/setlists", label: "Setlists", icon: ListMusic },
   { to: "/voicings", label: "Guitar shapes", icon: Guitar },
+  { to: "/transpose", label: "Transpose", icon: AudioLines },
 ];
 
 const ROLE_LABEL = { superuser: "Superuser", leader: "Leader" };
@@ -492,8 +494,9 @@ function NavItem({ to, label, icon: Icon, exact, mobile, onClick }) {
             ) : (
               <span className='absolute inset-0 rounded bg-[var(--color-ink)]' />
             ))}
-          <span className='relative flex items-center gap-2'>
-            <Icon size={14} />
+          <span className='relative flex items-center gap-2 whitespace-nowrap'>
+            {/* Four labels with icons don't fit a tablet's top bar. */}
+            <Icon size={14} className={mobile ? "" : "hidden lg:block"} />
             {label}
           </span>
         </>
