@@ -1,37 +1,57 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { X, Plus, Trash2, Edit3, Check, Zap } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import {
+  X,
+  Plus,
+  Trash2,
+  Edit3,
+  Check,
+  Zap,
+  Archive,
+  ArchiveRestore,
+  RotateCcw,
+  Wand2,
+  FileDown,
+  SlidersHorizontal,
+} from "lucide-react";
 import FretboardDiagram from "../voicings/FretboardDiagram";
+import { EntryBody, LickTabStrip, ToneNote } from "./EgEntryView";
+import LickRecorder from "./LickRecorder";
 import { voicingsForChord } from "../../lib/voicings/lookup";
-import { bestTransposeFrets } from "../../lib/voicings/transpose";
-import { smartTransposeLick } from "../../lib/voicings/lickTranspose";
-import { transposeChord } from "../../lib/transposition";
+import { transposeKey } from "../../lib/transposition";
+import {
+  STRING_LABELS,
+  displayEntry,
+  draftFromEntry,
+  entryType,
+  notesToText,
+  parseLickText,
+  toStoredEntry,
+} from "../../lib/egLicks";
+import {
+  TONE_TAGS,
+  UNSECTIONED,
+  canEditPart,
+  partSections,
+  partSemitones,
+  removeEntry,
+  restoreEntry,
+  setSectionNote,
+  songSectionNames,
+  strandedEntries,
+  upsertEntry,
+} from "../../lib/egParts";
+import { pickPart } from "../../lib/egTab";
+import { SUGGEST_STYLES, suggestPart } from "../../lib/egSuggest";
+import { useEgParts } from "../../lib/egHooks";
+import { useLocalStorage } from "../../lib/hooks";
+import { useAuth } from "../../lib/AuthContext";
+import { useToast } from "../../lib/toast";
 import { Button, Input } from "../ui";
 import { useDialogA11y } from "../../lib/useDialogA11y";
 
-// Entries stored in song.original_key reference frame.
-// Two entry types:
-//   chord: { id, type:'chord', chord, frets:[6], label }
-//   lick:  { id, type:'lick', notes:[{string,fret,slideTo?,bend?}], label }, string 0=low E, 5=high e
-//     slideTo: target fret (slide from fret → slideTo on same string)
-//     bend:    semitones bent up (1 = half, 2 = full, 3 = 1½)
-// `semitones` shifts both for live display only.
+// Entries are stored in the key they were written in and are never rewritten;
+// partSemitones() is what moves them on screen (see lib/egLicks, lib/egParts).
 
-const STRING_LABELS = ["E", "A", "D", "G", "B", "e"];
-// E/e case-sensitive (low vs high). Other letters case-insensitive.
-const STRING_INDEX = {
-  E: 0,
-  A: 1,
-  a: 1,
-  D: 2,
-  d: 2,
-  G: 3,
-  g: 3,
-  B: 4,
-  b: 4,
-  e: 5,
-};
-const STRING_LETTER_RE = "[EeADGBadgb]";
-const MAX_FRET_INPUT = 24;
 const GRID_FRETS = 22; // fret rows 1..22; taller than viewport → scrolls
 const SECTION_PRESETS = [
   "Intro",
@@ -43,104 +63,75 @@ const SECTION_PRESETS = [
   "Solo",
   "Outro",
 ];
-const UNSECTIONED = "__unsectioned__";
 // String row order in fretboard grid: high e on top, low E on bottom (standard tab notation)
 const STRING_DISPLAY_ORDER = [5, 4, 3, 2, 1, 0];
 const FRET_MARKER_SINGLE = new Set([3, 5, 7, 9, 15, 17, 19, 21]);
 const FRET_MARKER_DOUBLE = new Set([12]);
 const TOTAL_FRETS = 24; // 0 (open) + 1..23
+const MIGRATION = "supabase/migrations/20261225000000_eg_parts.sql";
 
-function genId() {
-  return Math.random().toString(36).slice(2, 10);
-}
+const emptyDraft = (type, section = "") =>
+  type === "lick"
+    ? { id: "new", type, notes: [], label: "", section, lickText: "" }
+    : { id: "new", type, chord: "", frets: Array(6).fill(null), label: "", section };
 
-function entryType(e) {
-  return e?.type || "chord";
-}
-
-function groupBySection(entries) {
-  // Preserve section order by first appearance. Unsectioned bucket last.
-  const order = [];
-  const map = new Map();
-  for (const e of entries) {
-    const sec = (e.section || "").trim() || UNSECTIONED;
-    if (!map.has(sec)) {
-      map.set(sec, []);
-      order.push(sec);
-    }
-    map.get(sec).push(e);
-  }
-  // Move UNSECTIONED to end if present
-  const out = [];
-  for (const s of order)
-    if (s !== UNSECTIONED) out.push({ section: s, entries: map.get(s) });
-  if (map.has(UNSECTIONED))
-    out.push({ section: UNSECTIONED, entries: map.get(UNSECTIONED) });
-  return out;
-}
-
-function transposeChordEntry(e, semitones, displayKey) {
-  return {
-    ...e,
-    chord: transposeChord(e.chord, semitones, displayKey),
-    frets: bestTransposeFrets(e.frets, semitones) || e.frets,
-  };
-}
-
-function shiftFret(f, semitones) {
-  let r = f + semitones;
-  while (r < 0) r += 12;
-  while (r > MAX_FRET_INPUT) r -= 12;
-  return r;
-}
-
-function transposeLickEntry(e, semitones) {
-  return {
-    ...e,
-    notes: (e.notes || []).map((n) => {
-      const out = { string: n.string, fret: shiftFret(n.fret, semitones) };
-      if (n.slideTo != null) out.slideTo = shiftFret(n.slideTo, semitones);
-      if (n.bend != null) out.bend = n.bend;
-      return out;
-    }),
-  };
-}
-
-function transposeForDisplay(entry, semitones, displayKey) {
-  if (!semitones) return entry;
-  return entryType(entry) === "lick"
-    ? transposeLickEntry(entry, semitones)
-    : transposeChordEntry(entry, semitones, displayKey);
-}
-
+/**
+ * Electric guitar parts for a song: switch, add, edit, suggest, archive.
+ * Anyone signed in can add their own part; see canEditPart for editing.
+ */
 export default function ElectricGuitarNotesPanel({
   song,
   semitones = 0,
   displayKey = null,
-  onSave,
   onClose,
 }) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- stored derives from song prop; re-memoising on song reference is intentional
-  const stored = song.electric_guitar_notes || [];
-  const [editingId, setEditingId] = useState(null);
+  const { userId, canEditSong } = useAuth();
+  const toast = useToast();
+  const eg = useEgParts(song);
+  const { parts, allParts, status } = eg;
+  const legacy = status === "legacy";
+  const access = { userId, canEditSong: canEditSong(song) };
+
+  const [myPart, setMyPart] = useLocalStorage("cv-eg-my-part", "EG 1");
+  const [partId, setPartId] = useState(null);
+  const part = parts.find((p) => p.id === partId) || pickPart(parts, myPart);
+  const editable = canEditPart(part, access);
+  const shift = part ? partSemitones(song, part, semitones) : 0;
+  // Key the stored entries are written in (for spelling chords on the way back).
+  const storedKey = song.original_key
+    ? transposeKey(song.original_key, semitones - shift)
+    : null;
+
   const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [toneSection, setToneSection] = useState(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [renaming, setRenaming] = useState(null);
+
+  const songSections = useMemo(
+    () => songSectionNames(song.parsed_content),
+    [song.parsed_content],
+  );
+  const sectionChoices = songSections.length ? songSections : SECTION_PRESETS;
+  const groups = useMemo(
+    () => partSections(part, song.parsed_content),
+    [part, song.parsed_content],
+  );
+  const archived = allParts.filter((p) => p.archived_at);
+  const stranded = useMemo(
+    () => (status === "ready" ? strandedEntries(song, allParts) : []),
+    [status, song, allParts],
+  );
 
   // Resizable panel width (desktop). Persisted across sessions.
-  const [panelW, setPanelW] = useState(() => {
-    if (typeof window === "undefined") return 460;
-    const saved = parseInt(localStorage.getItem("cv-eg-panel-w") || "", 10);
-    return Number.isFinite(saved) ? Math.min(Math.max(saved, 380), 1000) : 460;
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("cv-eg-panel-w", String(panelW));
-    } catch {}
-  }, [panelW]);
-
+  const [panelW, setPanelW] = useLocalStorage("cv-eg-panel-w", 460);
+  const width = Math.min(Math.max(Number(panelW) || 460, 380), 1000);
   const onResizeDown = (e) => {
     e.preventDefault();
     const startX = e.clientX;
-    const startW = panelW;
+    const startW = width;
     const move = (ev) => {
       const dx = startX - ev.clientX; // drag left → wider
       const maxW = Math.min(window.innerWidth - 32, 1000);
@@ -156,156 +147,97 @@ export default function ElectricGuitarNotesPanel({
     window.addEventListener("pointerup", up);
   };
 
-  // Naive-shift frame (same-string fret + semitones). NOT the render source —
-  // it seeds `startEdit` and the `saveEntry` inverse, so it must stay in the
-  // untouched original-key frame. The read-only list renders from `rendered` below.
-  const displayed = useMemo(
-    () => stored.map((e) => transposeForDisplay(e, semitones, displayKey)),
-    [stored, semitones, displayKey],
-  );
-
-  // Read-only render frame: lick entries use smart relocation (off-neck notes
-  // moved to same-pitch playable positions near their neighbors); chord entries
-  // and the naive-shift edit/save path are unchanged. Editing still seeds from the
-  // naive `displayed` memo, so relocation never corrupts the stored original-key
-  // frame (see docs/superpowers/specs/2026-07-23-smart-lick-transpose-design.md).
-  const rendered = useMemo(
-    () =>
-      stored.map((e) =>
-        entryType(e) === "lick"
-          ? { ...e, notes: smartTransposeLick(e.notes || [], semitones) }
-          : transposeForDisplay(e, semitones, displayKey),
-      ),
-    [stored, semitones, displayKey],
-  );
-
-  const startAddChord = () => {
-    setDraft({
-      id: "new",
-      type: "chord",
-      chord: "",
-      frets: [null, null, null, null, null, null],
-      label: "",
-      section: "",
-    });
-    setEditingId("new");
-  };
-  const startAddLick = () => {
-    setDraft({
-      id: "new",
-      type: "lick",
-      notes: [],
-      label: "",
-      section: "",
-      lickText: "",
-    });
-    setEditingId("new");
-  };
-
-  const startEdit = (entry) => {
-    const live = displayed.find((e) => e.id === entry.id);
-    if (!live) return;
-    if (entryType(live) === "lick") {
-      setDraft({
-        ...live,
-        notes: (live.notes || []).map((n) => ({ ...n })),
-        lickText: notesToText(live.notes),
-      });
-    } else {
-      setDraft({ ...live, frets: live.frets.slice() });
+  // Run a save; on failure say so and return false (callers keep the editor open).
+  const attempt = async (fn, done) => {
+    if (saving) return false;
+    setSaving(true);
+    try {
+      await fn();
+      if (done) toast.success(done);
+      return true;
+    } catch (e) {
+      console.error("Electric guitar save failed:", e);
+      toast.error(`Not saved: ${e?.message || e}`);
+      return false;
+    } finally {
+      setSaving(false);
     }
-    setEditingId(entry.id);
   };
 
-  const cancelEdit = () => {
+  const leaveDraft = () =>
+    !draft || window.confirm("Discard the lick or chord you're editing?");
+  const close = () => leaveDraft() && onClose();
+  const dialogRef = useDialogA11y({ onClose: close });
+
+  const selectPart = (p) => {
+    if (p.id === part?.id || !leaveDraft()) return;
     setDraft(null);
-    setEditingId(null);
+    setToneSection(null);
+    setPartId(p.id);
+    setMyPart(p.name);
+  };
+
+  const addPart = (fields, message) =>
+    attempt(async () => {
+      const created = await eg.createPart(fields);
+      setPartId(created.id);
+      setMyPart(created.name);
+      setSuggesting(false);
+    }, message);
+
+  const addSuggested = (style) => {
+    const content = suggestPart(song.parsed_content, style.id);
+    if (!content.entries.length) {
+      toast.error("No chords in this song to build a part from");
+      return;
+    }
+    addPart({ ...content, source: "suggested" }, "Suggested part added");
   };
 
   const saveEntry = async (keepAdding = false) => {
-    if (!draft) return;
-    const type = entryType(draft);
+    if (!draft || !part) return;
+    const original = part.entries.find((e) => e.id === draft.id) || null;
+    const entry = toStoredEntry(draft, original, shift, storedKey);
+    if (!entry) return;
+    const ok = await attempt(() =>
+      eg.mutatePart(part.id, (p) => upsertEntry(p, entry)),
+    );
+    // Reopen a fresh draft of the same type and section, so a run of chords in
+    // one part can be added back-to-back.
+    if (ok) setDraft(keepAdding ? emptyDraft(entryType(draft), entry.section) : null);
+  };
 
-    let finalEntry;
-    if (type === "lick") {
-      const notes = parseLickText(draft.lickText || "");
-      if (notes.length === 0) return;
-      // Convert displayed → stored frame
-      const storedNotes = semitones
-        ? notes.map((n) => {
-            let f = n.fret - semitones;
-            while (f < 0) f += 12;
-            while (f > MAX_FRET_INPUT) f -= 12;
-            return { string: n.string, fret: f };
-          })
-        : notes;
-      finalEntry = {
-        id: draft.id === "new" ? genId() : draft.id,
-        type: "lick",
-        notes: storedNotes,
-        label: (draft.label || "").trim(),
-        section: (draft.section || "").trim(),
-      };
-    } else {
-      if (!draft.chord.trim()) return;
-      const storedChord = semitones
-        ? transposeChord(draft.chord.trim(), -semitones, song.original_key)
-        : draft.chord.trim();
-      const storedFrets = semitones
-        ? bestTransposeFrets(draft.frets, -semitones) || draft.frets
-        : draft.frets;
-      finalEntry = {
-        id: draft.id === "new" ? genId() : draft.id,
-        type: "chord",
-        chord: storedChord,
-        frets: storedFrets,
-        label: (draft.label || "").trim(),
-        section: (draft.section || "").trim(),
-      };
-    }
-
-    const next =
-      draft.id === "new"
-        ? [...stored, finalEntry]
-        : stored.map((e) => (e.id === finalEntry.id ? finalEntry : e));
+  const exportPart = async () => {
     try {
-      await onSave(next);
-      if (keepAdding) {
-        // Reopen a fresh draft of the same type, keeping the section so a run
-        // of chords in one part can be added back-to-back without reopening.
-        const section = (draft.section || "").trim();
-        setDraft(
-          type === "lick"
-            ? { id: "new", type: "lick", notes: [], label: "", section, lickText: "" }
-            : {
-                id: "new",
-                type: "chord",
-                chord: "",
-                frets: [null, null, null, null, null, null],
-                label: "",
-                section,
-              },
-        );
-        setEditingId("new");
-      } else {
-        cancelEdit();
-      }
+      const { exportEgPartsPdf } = await import("../../lib/egPdf");
+      exportEgPartsPdf(
+        [{ song, part, semitones, displayKey }],
+        `${song.title}-${part.name}`,
+      );
     } catch (e) {
-      // Error already surfaced by parent; keep editor open so user can retry
+      console.error("Part export failed:", e);
+      toast.error("Could not export this part");
     }
   };
 
-  const deleteEntry = async (id) => {
-    await onSave(stored.filter((e) => e.id !== id));
-  };
-
-  const dialogRef = useDialogA11y({ onClose });
+  const editor = draft && (
+    <EntryEditor
+      key={draft.id}
+      draft={draft}
+      setDraft={setDraft}
+      sections={sectionChoices}
+      saving={saving}
+      onSave={() => saveEntry()}
+      onSaveAndAdd={() => saveEntry(true)}
+      onCancel={() => setDraft(null)}
+    />
+  );
 
   return (
     <>
       <div
         className='fixed inset-0 z-[45] bg-black/40 no-print'
-        onClick={onClose}
+        onClick={close}
         aria-hidden='true'
       />
       <aside
@@ -313,7 +245,7 @@ export default function ElectricGuitarNotesPanel({
         role='dialog'
         aria-modal='true'
         aria-labelledby='eg-notes-panel-title'
-        style={{ width: panelW, maxWidth: "100vw" }}
+        style={{ width, maxWidth: "100vw" }}
         className='fixed top-0 right-0 bottom-0 z-50 w-full sm:w-auto bg-[var(--color-bg)] border-l border-[var(--color-border)] shadow-2xl no-print flex flex-col'
       >
         {/* Resize handle (desktop), drag left edge to widen */}
@@ -324,6 +256,7 @@ export default function ElectricGuitarNotesPanel({
         >
           <div className='absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-transparent group-hover:bg-[var(--color-accent)] transition-colors' />
         </div>
+
         <header className='flex items-center justify-between gap-3 px-4 h-12 border-b border-[var(--color-border)] shrink-0'>
           <div className='flex items-center gap-2 min-w-0'>
             <Zap size={16} className='text-[var(--color-ink-soft)] shrink-0' />
@@ -331,91 +264,334 @@ export default function ElectricGuitarNotesPanel({
               id='eg-notes-panel-title'
               className='font-display text-base text-[var(--color-ink)] truncate'
             >
-              Electric guitar voicings
+              Electric guitar parts
             </span>
           </div>
-          <button
-            onClick={onClose}
-            className='w-8 h-8 rounded flex items-center justify-center text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:bg-[var(--color-bg-warm)]'
-            aria-label='Close'
-          >
-            <X size={16} />
-          </button>
+          <div className='flex items-center gap-1'>
+            {part && (
+              <Button
+                variant='ghost'
+                size='icon-sm'
+                onClick={exportPart}
+                title='Export this part as PDF'
+                aria-label='Export this part as PDF'
+              >
+                <FileDown size={14} />
+              </Button>
+            )}
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              onClick={close}
+              aria-label='Close'
+            >
+              <X size={16} />
+            </Button>
+          </div>
         </header>
 
-        <div className='flex-1 overflow-y-auto p-3 space-y-2'>
-          {rendered.length === 0 && editingId !== "new" && (
-            <div className='text-xs text-[var(--color-ink-muted)] italic text-center py-8'>
-              No voicings yet.
-              <br />
-              Add a chord voicing or a lick/run.
+        {/* Part switcher */}
+        <div className='flex flex-wrap items-center gap-1 px-3 py-2 border-b border-[var(--color-border)] shrink-0'>
+          {parts.map((p) => (
+            <Button
+              key={p.id}
+              variant={p.id === part?.id ? "primary" : "secondary"}
+              size='sm'
+              aria-pressed={p.id === part?.id}
+              onClick={() => selectPart(p)}
+            >
+              {p.name}
+            </Button>
+          ))}
+          {status === "ready" && userId && (
+            <>
+              <Button
+                variant='ghost'
+                size='sm'
+                disabled={saving}
+                onClick={() => leaveDraft() && (setDraft(null), addPart())}
+              >
+                <Plus size={13} /> Part
+              </Button>
+              <Button
+                variant='ghost'
+                size='sm'
+                aria-expanded={suggesting}
+                onClick={() => setSuggesting((v) => !v)}
+              >
+                <Wand2 size={13} /> Suggest
+              </Button>
+            </>
+          )}
+        </div>
+
+        <div className='flex-1 overflow-y-auto p-3 space-y-3'>
+          {legacy && (
+            <Notice>
+              Multiple parts, tone notes and restoring removed licks need a
+              database update: run <code>{MIGRATION}</code> in Supabase. It
+              copies your licks and leaves the originals in place.
+            </Notice>
+          )}
+          {status === "error" && (
+            <Notice>
+              Could not load parts: {eg.error}{" "}
+              <button className='underline' onClick={eg.reload}>
+                Try again
+              </button>
+            </Notice>
+          )}
+          {stranded.length > 0 && userId && (
+            <Notice>
+              {stranded.length} saved{" "}
+              {stranded.length === 1 ? "entry" : "entries"} came from an older
+              copy of the app and {stranded.length === 1 ? "isn't" : "aren't"}{" "}
+              in any part yet.{" "}
+              <button
+                className='underline'
+                disabled={saving}
+                onClick={() =>
+                  addPart(
+                    { entries: stranded, source: "imported" },
+                    "Added as a new part",
+                  )
+                }
+              >
+                Add as a new part
+              </button>
+            </Notice>
+          )}
+
+          {suggesting && (
+            <div className='p-2 border border-[var(--color-border)] rounded space-y-1'>
+              <p className='text-xs text-[var(--color-ink-soft)]'>
+                Builds a new part from this song's chords. It won't match the
+                recording, and your other parts stay as they are.
+              </p>
+              {SUGGEST_STYLES.map((s) => (
+                <button
+                  key={s.id}
+                  disabled={saving}
+                  onClick={() => leaveDraft() && (setDraft(null), addSuggested(s))}
+                  className='block w-full text-left px-2 py-1.5 rounded hover:bg-[var(--color-bg-warm)] disabled:opacity-50'
+                >
+                  <span className='text-sm text-[var(--color-ink)]'>{s.label}</span>
+                  <span className='block text-xs text-[var(--color-ink-muted)]'>{s.hint}</span>
+                </button>
+              ))}
             </div>
           )}
 
-          {groupBySection(rendered).map(({ section, entries }) => (
+          {part && (
+            <PartHeading
+              key={part.id}
+              part={part}
+              editable={editable && !legacy}
+              renaming={renaming}
+              setRenaming={setRenaming}
+              onRename={async (name) => {
+                if (await attempt(() => eg.mutatePart(part.id, () => ({ name })))) {
+                  setMyPart(name);
+                  setRenaming(null);
+                }
+              }}
+              onArchive={() =>
+                leaveDraft() &&
+                attempt(async () => {
+                  await eg.mutatePart(part.id, () => ({
+                    archived_at: new Date().toISOString(),
+                  }));
+                  setDraft(null);
+                  setPartId(null);
+                }, `${part.name} archived. Restore it below.`)
+              }
+            />
+          )}
+
+          {status === "loading" && (
+            <p className='text-xs text-[var(--color-ink-muted)] text-center py-8'>
+              Loading parts…
+            </p>
+          )}
+          {!part && status === "ready" && (
+            <p className='text-xs text-[var(--color-ink-muted)] text-center py-8'>
+              No electric parts yet. Add one, or start from a suggestion.
+            </p>
+          )}
+          {part && groups.length === 0 && !draft && (
+            <p className='text-xs text-[var(--color-ink-muted)] text-center py-6'>
+              {part.name} is empty.
+              {editable ? " Add a chord shape or a lick." : ""}
+            </p>
+          )}
+
+          {groups.map(({ section, entries, note }) => (
             <section key={section} className='space-y-1.5'>
-              <h3 className='text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent-text)] px-1 pt-1'>
-                {section === UNSECTIONED ? "No section" : section}
-              </h3>
+              <div className='flex items-center justify-between gap-2 px-1'>
+                <h3 className='text-[11px] font-bold uppercase tracking-wider text-[var(--color-accent-text)]'>
+                  {section === UNSECTIONED ? "No section" : section}
+                </h3>
+                {editable && !legacy && section !== UNSECTIONED && (
+                  <button
+                    onClick={() =>
+                      setToneSection((s) => (s === section ? null : section))
+                    }
+                    aria-expanded={toneSection === section}
+                    className='flex items-center gap-1 text-[11px] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+                  >
+                    <SlidersHorizontal size={11} /> Tone
+                  </button>
+                )}
+              </div>
+              {toneSection === section ? (
+                <ToneEditor
+                  note={note}
+                  saving={saving}
+                  onCancel={() => setToneSection(null)}
+                  onSave={async (next) => {
+                    const ok = await attempt(() =>
+                      eg.mutatePart(part.id, (p) => setSectionNote(p, section, next)),
+                    );
+                    if (ok) setToneSection(null);
+                  }}
+                />
+              ) : (
+                <ToneNote note={note} />
+              )}
               {entries.map((entry) =>
-                editingId === entry.id ? (
-                  <EntryEditor
-                    key={entry.id}
-                    draft={draft}
-                    setDraft={setDraft}
-                    originalKey={song.original_key}
-                    onSave={saveEntry}
-                    onSaveAndAdd={() => saveEntry(true)}
-                    onCancel={cancelEdit}
-                  />
+                draft?.id === entry.id ? (
+                  editor
                 ) : (
                   <EntryCard
                     key={entry.id}
-                    entry={entry}
-                    onEdit={() => startEdit(entry)}
-                    onDelete={() => deleteEntry(entry.id)}
+                    entry={displayEntry(entry, shift, displayKey)}
+                    onEdit={
+                      editable
+                        ? () =>
+                            leaveDraft() &&
+                            setDraft(draftFromEntry(entry, shift, displayKey))
+                        : null
+                    }
+                    // The old single list has nowhere to keep a removed lick,
+                    // so removing waits for the database update.
+                    onRemove={
+                      editable && !legacy
+                        ? () =>
+                            attempt(
+                              () => eg.mutatePart(part.id, (p) => removeEntry(p, entry.id)),
+                              "Removed. Restore it at the bottom of the part.",
+                            )
+                        : null
+                    }
                   />
                 ),
               )}
             </section>
           ))}
 
-          {editingId === "new" && (
-            <EntryEditor
-              draft={draft}
-              setDraft={setDraft}
-              originalKey={song.original_key}
-              onSave={saveEntry}
-              onSaveAndAdd={() => saveEntry(true)}
-              onCancel={cancelEdit}
+          {draft?.id === "new" && editor}
+
+          {editable && !legacy && !draft && (
+            <AddTone
+              sections={sectionChoices.filter(
+                (s) => !groups.some((g) => g.section.toLowerCase() === s.toLowerCase()),
+              )}
+              saving={saving}
+              onSave={(section, next) =>
+                attempt(() =>
+                  eg.mutatePart(part.id, (p) => setSectionNote(p, section, next)),
+                )
+              }
             />
+          )}
+
+          {part?.removed_entries?.length > 0 && (
+            <Fold
+              open={showRemoved}
+              onToggle={() => setShowRemoved((v) => !v)}
+              label={`Removed from ${part.name} (${part.removed_entries.length})`}
+            >
+              {part.removed_entries.map((entry) => (
+                <div key={entry.id} className='opacity-80'>
+                  <EntryCard
+                    entry={displayEntry(entry, shift, displayKey)}
+                    onRestore={
+                      editable
+                        ? () =>
+                            attempt(
+                              () => eg.mutatePart(part.id, (p) => restoreEntry(p, entry.id)),
+                              "Restored",
+                            )
+                        : null
+                    }
+                  />
+                </div>
+              ))}
+            </Fold>
+          )}
+
+          {archived.length > 0 && (
+            <Fold
+              open={showArchived}
+              onToggle={() => setShowArchived((v) => !v)}
+              label={`Archived parts (${archived.length})`}
+            >
+              {archived.map((p) => (
+                <div
+                  key={p.id}
+                  className='flex items-center justify-between gap-2 px-2 py-1 text-sm text-[var(--color-ink-soft)]'
+                >
+                  <span className='truncate'>
+                    {p.name} · {p.entries.length}{" "}
+                    {p.entries.length === 1 ? "entry" : "entries"}
+                  </span>
+                  {canEditPart(p, access) && (
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      disabled={saving}
+                      onClick={() =>
+                        attempt(async () => {
+                          await eg.mutatePart(p.id, () => ({ archived_at: null }));
+                          setPartId(p.id);
+                        }, `${p.name} restored`)
+                      }
+                    >
+                      <ArchiveRestore size={13} /> Restore
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </Fold>
           )}
         </div>
 
         <footer className='border-t border-[var(--color-border)] px-3 py-2 shrink-0 space-y-1'>
-          {editingId !== "new" && (
+          {part && editable && draft?.id !== "new" && (
             <div className='flex gap-1'>
-              <Button
-                variant='primary'
-                size='sm'
-                onClick={startAddChord}
-                className='flex-1'
-              >
-                <Plus size={13} /> Chord
-              </Button>
-              <Button
-                variant='primary'
-                size='sm'
-                onClick={startAddLick}
-                className='flex-1'
-              >
-                <Plus size={13} /> Lick / Run
-              </Button>
+              {["chord", "lick"].map((type) => (
+                <Button
+                  key={type}
+                  variant='primary'
+                  size='sm'
+                  onClick={() => leaveDraft() && setDraft(emptyDraft(type))}
+                  className='flex-1'
+                >
+                  <Plus size={13} /> {type === "chord" ? "Chord" : "Lick / Run"}
+                </Button>
+              ))}
             </div>
           )}
+          {part && !editable && (
+            <p className='text-[11px] text-[var(--color-ink-muted)] text-center'>
+              {userId
+                ? "Someone else's part. Add your own with + Part."
+                : "Sign in to add your own part."}
+            </p>
+          )}
           {semitones !== 0 && (
-            <p className='text-[10px] text-[var(--color-ink-muted)] italic text-center'>
-              Live transposition. Save key on main page to persist.
+            <p className='text-[11px] text-[var(--color-ink-muted)] text-center'>
+              Shown in {displayKey || "the transposed key"}. Saved licks aren't changed.
             </p>
           )}
         </footer>
@@ -424,11 +600,159 @@ export default function ElectricGuitarNotesPanel({
   );
 }
 
+function Notice({ children }) {
+  return (
+    <div className='text-xs text-[var(--color-ink-soft)] p-2 rounded border border-[var(--color-border)] bg-[var(--color-accent-soft)] break-words'>
+      {children}
+    </div>
+  );
+}
+
+function Fold({ open, onToggle, label, children }) {
+  return (
+    <div className='border-t border-[var(--color-border)] pt-2 space-y-1.5'>
+      <button
+        onClick={onToggle}
+        aria-expanded={open}
+        className='text-xs text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+      >
+        {open ? "▾" : "▸"} {label}
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
+function PartHeading({ part, editable, renaming, setRenaming, onRename, onArchive }) {
+  return (
+    <div className='space-y-1'>
+      {part.source === "suggested" && (
+        <p className='text-xs text-[var(--color-ink-soft)]'>
+          Suggested from the chords, not the recorded part.
+        </p>
+      )}
+      {editable &&
+        (renaming != null ? (
+          <form
+            className='flex gap-1'
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = renaming.trim().slice(0, 60);
+              if (name) onRename(name);
+            }}
+          >
+            <Input
+              value={renaming}
+              onChange={(e) => setRenaming(e.target.value)}
+              aria-label='Part name'
+              maxLength={60}
+              className='h-7 text-xs'
+              autoFocus
+            />
+            <Button variant='primary' size='sm' type='submit'>
+              Save
+            </Button>
+            <Button variant='ghost' size='sm' type='button' onClick={() => setRenaming(null)}>
+              Cancel
+            </Button>
+          </form>
+        ) : (
+          <div className='flex gap-1'>
+            <Button variant='ghost' size='sm' onClick={() => setRenaming(part.name)}>
+              <Edit3 size={12} /> Rename
+            </Button>
+            <Button variant='ghost' size='sm' onClick={onArchive}>
+              <Archive size={12} /> Archive
+            </Button>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+function ToneEditor({ note, saving, onSave, onCancel }) {
+  const [tags, setTags] = useState(note?.tags || []);
+  const [text, setText] = useState(note?.text || "");
+  return (
+    <div className='p-2 border border-[var(--color-accent)] rounded space-y-2'>
+      <div className='flex flex-wrap gap-1'>
+        {TONE_TAGS.map((t) => {
+          const on = tags.includes(t);
+          return (
+            <button
+              key={t}
+              type='button'
+              aria-pressed={on}
+              onClick={() =>
+                setTags(on ? tags.filter((x) => x !== t) : [...tags, t])
+              }
+              className={`text-xs px-2 py-1 rounded-full border ${
+                on
+                  ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-ink)]"
+                  : "border-[var(--color-border)] text-[var(--color-ink-soft)]"
+              }`}
+            >
+              {t}
+            </button>
+          );
+        })}
+      </div>
+      <Input
+        placeholder='e.g. capo 2, dotted eighth, build into bar 3'
+        aria-label='Tone note'
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        className='h-7 text-xs'
+      />
+      <div className='flex justify-end gap-1'>
+        <Button variant='ghost' size='sm' onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button variant='primary' size='sm' loading={saving} onClick={() => onSave({ tags, text })}>
+          <Check size={12} /> Save
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// Tone note for a section that has no licks yet ("Verse 1: sit out").
+function AddTone({ sections, saving, onSave }) {
+  const [section, setSection] = useState("");
+  if (!sections.length) return null;
+  return (
+    <div className='space-y-1.5'>
+      <select
+        value={section}
+        onChange={(e) => setSection(e.target.value)}
+        aria-label='Add a tone note to a section'
+        className='h-7 px-2 text-xs border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
+      >
+        <option value=''>+ Tone note for a section…</option>
+        {sections.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+      </select>
+      {section && (
+        <ToneEditor
+          key={section}
+          saving={saving}
+          onCancel={() => setSection("")}
+          onSave={async (note) => {
+            if (await onSave(section, note)) setSection("");
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 // ─── Entry card display ───────────────────────────────────────────────────
 
-function EntryCard({ entry, onEdit, onDelete }) {
+function EntryCard({ entry, onEdit, onRemove, onRestore }) {
   const type = entryType(entry);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <article className='p-2 border border-[var(--color-border)] rounded bg-[var(--color-bg-warm)]'>
       <div className='flex items-start justify-between gap-2 mb-1'>
@@ -443,76 +767,38 @@ function EntryCard({ entry, onEdit, onDelete }) {
           )}
         </div>
         <div className='flex items-center gap-0.5 shrink-0'>
-          {confirmDelete ? (
-            <>
-              <span className='text-[10px] text-red-500 mr-0.5'>Delete?</span>
-              <button
-                onClick={onDelete}
-                className='p-1 rounded hover:bg-[var(--color-bg)] text-red-500'
-                title='Confirm delete'
-              >
-                <Check size={12} />
-              </button>
-              <button
-                onClick={() => setConfirmDelete(false)}
-                className='p-1 rounded hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                title='Cancel'
-              >
-                <X size={12} />
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                onClick={onEdit}
-                className='p-1 rounded hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                title='Edit'
-              >
-                <Edit3 size={12} />
-              </button>
-              <button
-                onClick={() => setConfirmDelete(true)}
-                className='p-1 rounded hover:bg-[var(--color-bg)] text-red-500'
-                title='Delete'
-              >
-                <Trash2 size={12} />
-              </button>
-            </>
+          {onRestore && (
+            <button
+              onClick={onRestore}
+              className='flex items-center gap-1 text-xs px-1.5 py-0.5 rounded hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
+            >
+              <RotateCcw size={12} /> Restore
+            </button>
+          )}
+          {onEdit && (
+            <button
+              onClick={onEdit}
+              className='p-1 rounded hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
+              title='Edit'
+              aria-label='Edit'
+            >
+              <Edit3 size={12} />
+            </button>
+          )}
+          {onRemove && (
+            <button
+              onClick={onRemove}
+              className='p-1 rounded hover:bg-[var(--color-bg)] text-red-500'
+              title='Remove (you can restore it)'
+              aria-label='Remove'
+            >
+              <Trash2 size={12} />
+            </button>
           )}
         </div>
       </div>
 
-      {type === "chord" ? (
-        <div className='flex items-start gap-2'>
-          <div className='shrink-0' style={{ width: 120 }}>
-            <FretboardDiagram
-              frets={entry.frets}
-              width={120}
-              highlightRoot
-              chordName={entry.chord}
-            />
-          </div>
-          <div className='flex-1 min-w-0'>
-            <div className='font-mono text-[11px] font-medium text-[var(--color-ink-soft)]'>
-              {entry.frets.map((f) => (f == null ? "x" : f)).join(" ")}
-            </div>
-            {entry.label && (
-              <p className='text-xs text-[var(--color-ink-soft)] mt-1 break-words'>
-                {entry.label}
-              </p>
-            )}
-          </div>
-        </div>
-      ) : (
-        <>
-          <LickTabStrip notes={entry.notes || []} />
-          {entry.label && (
-            <p className='text-xs text-[var(--color-ink-soft)] mt-1 break-words'>
-              {entry.label}
-            </p>
-          )}
-        </>
-      )}
+      <EntryBody entry={entry} />
     </article>
   );
 }
@@ -522,7 +808,8 @@ function EntryCard({ entry, onEdit, onDelete }) {
 function EntryEditor({
   draft,
   setDraft,
-  _originalKey,
+  sections,
+  saving,
   onSave,
   onSaveAndAdd,
   onCancel,
@@ -560,7 +847,7 @@ function EntryEditor({
           className='w-full h-7 px-2 text-xs border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink)]'
         />
         <datalist id='cv-section-presets'>
-          {SECTION_PRESETS.map((s) => (
+          {sections.map((s) => (
             <option key={s} value={s} />
           ))}
         </datalist>
@@ -582,7 +869,7 @@ function EntryEditor({
             variant='ghost'
             size='sm'
             onClick={onSaveAndAdd}
-            disabled={saveDisabled}
+            disabled={saveDisabled || saving}
             title='Save and start another'
           >
             <Plus size={12} /> Save &amp; add
@@ -593,6 +880,7 @@ function EntryEditor({
           size='sm'
           onClick={onSave}
           disabled={saveDisabled}
+          loading={saving}
         >
           <Check size={12} /> Save
         </Button>
@@ -792,75 +1080,6 @@ function VoicingGrid({ frets, onSetFret }) {
 // Parse free-text lick: letters E/A/D/G/B/e set current string. Numbers add notes.
 // "G 4 6 8 9 B 5 7" → string G frets 4,6,8,9 then string B frets 5,7.
 // Pair form "G:4". Slide "5/7" (up) or "7\5" (down). Bend "5b2" or "5b" (full=2).
-const VALUE_RE = /^(\d+)(?:([/\\])(\d+)|b(\d*))?$/;
-
-function parseValuePart(s) {
-  const m = s.match(VALUE_RE);
-  if (!m) return null;
-  const fret = parseInt(m[1], 10);
-  if (fret < 0 || fret > MAX_FRET_INPUT) return null;
-  if (m[2]) {
-    const to = parseInt(m[3], 10);
-    if (to < 0 || to > MAX_FRET_INPUT || to === fret) return { fret };
-    return { fret, slideTo: to };
-  }
-  if (m[4] !== undefined) {
-    const bend = m[4] === "" ? 2 : parseInt(m[4], 10);
-    if (bend < 1 || bend > 4) return null;
-    return { fret, bend };
-  }
-  return { fret };
-}
-
-function parseLickText(text) {
-  if (!text) return [];
-  const notes = [];
-  let currentString = 5; // default high e
-  const tokens = text.replace(/[,;]/g, " ").split(/\s+/).filter(Boolean);
-  const pairRe = new RegExp(`^(${STRING_LETTER_RE}):?(.+)$`);
-  const letterRe = new RegExp(`^${STRING_LETTER_RE}$`);
-  for (const tok of tokens) {
-    if (letterRe.test(tok)) {
-      currentString = STRING_INDEX[tok];
-      continue;
-    }
-    let s = currentString;
-    let val = tok;
-    const pm = tok.match(pairRe);
-    if (pm && STRING_INDEX[pm[1]] != null && /^\d/.test(pm[2])) {
-      s = STRING_INDEX[pm[1]];
-      val = pm[2];
-      currentString = s;
-    }
-    const parsed = parseValuePart(val);
-    if (parsed) notes.push({ string: s, ...parsed });
-  }
-  return notes;
-}
-
-function noteValueText(n) {
-  if (n.slideTo != null)
-    return `${n.fret}${n.slideTo > n.fret ? "/" : "\\"}${n.slideTo}`;
-  if (n.bend != null) return `${n.fret}b${n.bend === 2 ? "" : n.bend}`;
-  return String(n.fret);
-}
-
-function notesToText(notes) {
-  if (!notes || notes.length === 0) return "";
-  let out = "";
-  let prevString = null;
-  for (const n of notes) {
-    const v = noteValueText(n);
-    if (n.string !== prevString) {
-      out += (out ? " " : "") + STRING_LABELS[n.string] + " " + v;
-      prevString = n.string;
-    } else {
-      out += " " + v;
-    }
-  }
-  return out;
-}
-
 function LickEditor({ draft, setDraft }) {
   const notes = useMemo(
     () => parseLickText(draft.lickText || ""),
@@ -891,6 +1110,10 @@ function LickEditor({ draft, setDraft }) {
 
   return (
     <>
+      <LickRecorder
+        onNotes={(found) => updateNotes([...notes, ...found])}
+      />
+
       <FretboardClickGrid
         notes={notes}
         onAdd={addNote}
@@ -1445,154 +1668,6 @@ function FretCell({
           ×
         </button>
       )}
-    </div>
-  );
-}
-
-// Horizontal tab strip, 6 horizontal lines, notes plotted left→right.
-// Long licks wrap onto multiple staves so notes stay big & legible.
-// Reflows to the available width (panel resize aware) via ResizeObserver.
-function LickTabStrip({ notes }) {
-  const wrapRef = useRef(null);
-  const [boxW, setBoxW] = useState(0);
-
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect?.width;
-      if (w) setBoxW(w);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const labelText = (n) => {
-    if (n.slideTo != null)
-      return `${n.fret}${n.slideTo > n.fret ? "/" : "\\"}${n.slideTo}`;
-    if (n.bend != null)
-      return `${n.fret}b${n.bend === 1 ? "½" : n.bend === 2 ? "" : n.bend}`;
-    return String(n.fret);
-  };
-
-  if (!notes || notes.length === 0) {
-    return (
-      <div
-        ref={wrapRef}
-        className='text-xs text-[var(--color-ink-soft)] italic'
-      >
-        No notes
-      </div>
-    );
-  }
-
-  const labelW = 20;
-  const padX = 8;
-  const padY = 16;
-  const stringSpacing = 16;
-  const minSlot = 34; // min px per note → stays readable
-  const staffH = padY * 2 + stringSpacing * 5;
-  const rowGap = 16;
-
-  // 420 fallback ≈ default panel content width (avoids first-paint flash before ResizeObserver fires)
-  const avail = Math.max(boxW || 420, minSlot + labelW + padX * 2);
-  const usable = avail - labelW - padX * 2;
-  const perRow = Math.max(
-    1,
-    Math.min(notes.length, Math.floor(usable / minSlot)),
-  );
-  const slot = usable / perRow;
-
-  const rows = [];
-  for (let i = 0; i < notes.length; i += perRow)
-    rows.push(notes.slice(i, i + perRow));
-
-  const totalW = avail;
-  const totalH = rows.length * staffH + (rows.length - 1) * rowGap;
-
-  return (
-    <div ref={wrapRef} style={{ width: "100%" }}>
-      <svg
-        viewBox={`0 0 ${totalW} ${totalH}`}
-        width='100%'
-        height={totalH}
-        style={{ display: "block", overflow: "visible" }}
-      >
-        {rows.map((rowNotes, rowIdx) => {
-          const baseY = rowIdx * (staffH + rowGap);
-          return (
-            <g key={`row-${rowIdx}`}>
-              {STRING_LABELS.map((label, i) => {
-                const y = baseY + padY + (5 - i) * stringSpacing;
-                return (
-                  <g key={`s-${rowIdx}-${i}`}>
-                    <line
-                      x1={labelW}
-                      y1={y}
-                      x2={totalW - padX}
-                      y2={y}
-                      stroke='var(--color-ink-soft)'
-                      strokeWidth={0.6}
-                    />
-                    <text
-                      x={2}
-                      y={y + 3.5}
-                      fontSize={10}
-                      fill='var(--color-ink-soft)'
-                      fontFamily='ui-monospace, monospace'
-                    >
-                      {label}
-                    </text>
-                  </g>
-                );
-              })}
-              {rowNotes.map((n, col) => {
-                const x = labelW + padX + col * slot + slot / 2;
-                const y = baseY + padY + (5 - n.string) * stringSpacing;
-                const text = labelText(n);
-                const w = Math.max(18, text.length * 7 + 8);
-                const isBend = n.bend != null;
-                return (
-                  <g key={`n-${rowIdx}-${col}`}>
-                    <rect
-                      x={x - w / 2}
-                      y={y - 7}
-                      width={w}
-                      height={14}
-                      rx={2}
-                      fill='var(--color-bg)'
-                      stroke={isBend ? "#d97706" : "var(--color-accent)"}
-                      strokeWidth={1}
-                    />
-                    <text
-                      x={x}
-                      y={y + 4}
-                      textAnchor='middle'
-                      fontSize={10.5}
-                      fontFamily='ui-monospace, monospace'
-                      fill='var(--color-ink)'
-                      fontWeight='700'
-                    >
-                      {text}
-                    </text>
-                    {isBend && (
-                      <text
-                        x={x + w / 2 + 2}
-                        y={y - 4}
-                        fontSize={8}
-                        fill='#d97706'
-                        fontFamily='ui-monospace, monospace'
-                      >
-                        ↑
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </g>
-          );
-        })}
-      </svg>
     </div>
   );
 }

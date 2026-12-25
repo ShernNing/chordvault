@@ -25,6 +25,7 @@ import {
   Link2,
   Mic,
   Music4,
+  Headphones,
 } from "lucide-react";
 import FavoriteStar from "../components/song/FavoriteStar";
 import {
@@ -43,7 +44,6 @@ import {
   transposeKey,
   getCapoShapeKey,
   transposeParsedContent,
-  transposeChord,
 } from "../lib/transposition";
 import {
   extractChords,
@@ -53,7 +53,8 @@ import {
   tokenizeChordLine,
 } from "../lib/ingestion";
 import { cycleNashville } from "../lib/nashville";
-import { bestTransposeFrets } from "../lib/voicings/transpose";
+import { shiftEntry } from "../lib/egLicks";
+import { useEgParts, useSongBpm } from "../lib/egHooks";
 import { PRESETS } from "../lib/voicings/flow";
 import { exportSongToPDF, createPrintContainer } from "../lib/pdf";
 import { exportSongToDocx } from "../lib/docxExport";
@@ -83,6 +84,8 @@ import VocalRangeHelper from "../components/song/VocalRangeHelper";
 import VoicingDrawer from "../components/voicings/VoicingDrawer";
 import SongVoicingsPanel from "../components/voicings/SongVoicingsPanel";
 import ElectricGuitarNotesPanel from "../components/song/ElectricGuitarNotesPanel";
+import EgStagePanel from "../components/song/EgStagePanel";
+import PracticePanel from "../components/song/PracticePanel";
 import ArrangementEditor from "../components/song/ArrangementEditor";
 
 export default function SongView() {
@@ -118,7 +121,12 @@ export default function SongView() {
     "cv-voicing-preset",
     0,
   );
-  const [bpm, setBpm] = useLocalStorage(`cv-bpm-${id}`, 100);
+  const [bpm, setBpm] = useSongBpm(song, canEdit, (e) =>
+    toast.error(`Tempo not shared: ${e?.message || e}`),
+  );
+  const eg = useEgParts(song);
+  const [stageEg, setStageEg] = useLocalStorage("cv-eg-stage", false);
+  const [showPractice, setShowPractice] = useState(false);
   const [showPerform, setShowPerform] = useState(false);
   const [showChordPlayer, setShowChordPlayer] = useState(false);
   const [showRangePanel, setShowRangePanel] = useState(false);
@@ -203,31 +211,14 @@ export default function SongView() {
       // Saved inline voicings are relative to the old key/positions; drop them.
       if (song.inline_voicings && Object.keys(song.inline_voicings).length)
         updates.inline_voicings = {};
-      if (song.electric_guitar_notes?.length) {
-        updates.electric_guitar_notes = song.electric_guitar_notes.map((e) => {
-          if (e.type === "lick") {
-            const shift = (f) => {
-              let r = f + transpose.semitones;
-              while (r < 0) r += 12;
-              while (r > 24) r -= 12;
-              return r;
-            };
-            return {
-              ...e,
-              notes: (e.notes || []).map((n) => {
-                const out = { string: n.string, fret: shift(n.fret) };
-                if (n.slideTo != null) out.slideTo = shift(n.slideTo);
-                if (n.bend != null) out.bend = n.bend;
-                return out;
-              }),
-            };
-          }
-          return {
-            ...e,
-            chord: transposeChord(e.chord, transpose.semitones, displayKey),
-            frets: bestTransposeFrets(e.frets, transpose.semitones) || e.frets,
-          };
-        });
+      if (eg.status === "ready" || typeof song.eg_shift === "number") {
+        // Electric parts are never rewritten: count the move and they follow.
+        updates.eg_shift = (song.eg_shift || 0) + transpose.semitones;
+      } else if (song.electric_guitar_notes?.length) {
+        // Database not updated yet: the single old list has to move with the key.
+        updates.electric_guitar_notes = song.electric_guitar_notes.map((e) =>
+          shiftEntry(e, transpose.semitones, displayKey),
+        );
       }
       await update(updates);
       setTranspose({ semitones: 0, capo: transpose.capo });
@@ -472,7 +463,12 @@ export default function SongView() {
   };
 
   return (
-    <div className='max-w-4xl mx-auto space-y-4'>
+    <div
+      className={`max-w-4xl mx-auto space-y-4 ${
+        // Keep the chart clear of the docked electric part.
+        showPerform && stageEg ? "pb-[40vh] sm:pb-0 sm:pr-[380px]" : ""
+      }`}
+    >
       {/* ── Breadcrumb ────────────────────────────────────────────── */}
       <div className='flex items-center gap-2'>
         <Link
@@ -660,12 +656,23 @@ export default function SongView() {
               <Guitar size={14} />
             </Button>
           </Tooltip>
-          <Tooltip content='Electric guitar voicing notes'>
+          <Tooltip content='Practice: reference, loop, slow down'>
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              onClick={() => setShowPractice((p) => !p)}
+              className={showPractice ? "text-[var(--color-accent-text)]" : ""}
+              title='Practice'
+            >
+              <Headphones size={14} />
+            </Button>
+          </Tooltip>
+          <Tooltip content='Electric guitar parts'>
             <Button
               variant='ghost'
               size='icon-sm'
               onClick={() => setShowElectricPanel(true)}
-              title='Electric guitar voicings'
+              title='Electric guitar parts'
             >
               <Zap size={14} />
             </Button>
@@ -780,6 +787,15 @@ export default function SongView() {
             }}
           />
         </div>
+      )}
+
+      {showPractice && (
+        <PracticePanel
+          song={song}
+          onSaveReference={
+            canEdit ? (reference_url) => update({ reference_url }) : null
+          }
+        />
       )}
 
       {/* ── Save Key Banner ───────────────────────────────────────── */}
@@ -903,8 +919,24 @@ export default function SongView() {
           bpm={bpm}
           onBpmChange={setBpm}
           song={song}
+          egOpen={stageEg}
+          onToggleEg={() => setStageEg((v) => !v)}
           onClose={() => setShowPerform(false)}
         />
+      )}
+
+      {showPerform && stageEg && (
+        <div
+          className='no-print fixed right-0 z-20 w-full sm:w-[380px] h-[40vh] sm:h-auto sm:top-14 border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg'
+          style={{ bottom: "var(--perform-bar-h, 4rem)" }}
+        >
+          <EgStagePanel
+            song={song}
+            semitones={transpose.semitones}
+            displayKey={displayKey}
+            onClose={() => setStageEg(false)}
+          />
+        </div>
       )}
 
       {showChordPlayer && (
@@ -934,17 +966,6 @@ export default function SongView() {
           song={song}
           semitones={transpose.semitones}
           displayKey={displayKey}
-          onSave={async (entries) => {
-            try {
-              await update({ electric_guitar_notes: entries });
-            } catch (e) {
-              console.error("Failed to save electric guitar notes:", e);
-              alert(
-                `Save failed: ${e.message || e}\n\nIf this mentions "electric_guitar_notes" column, run this SQL in Supabase:\n\nALTER TABLE songs ADD COLUMN electric_guitar_notes jsonb DEFAULT '[]'::jsonb;`,
-              );
-              throw e;
-            }
-          }}
           onClose={() => setShowElectricPanel(false)}
         />
       )}
@@ -1048,7 +1069,10 @@ export default function SongView() {
       >
         <p className='text-sm text-[var(--color-ink-soft)] mb-5'>
           Are you sure you want to delete <strong>"{song.title}"</strong>? This
-          will also remove it from all setlists. This cannot be undone.
+          will also remove it from all setlists
+          {eg.allParts.some((p) => p.entries.length > 0) &&
+            " and delete its electric guitar parts, including ones other people added"}
+          . This cannot be undone.
         </p>
         <div className='flex gap-2 justify-end'>
           <Button
@@ -1090,7 +1114,7 @@ export default function SongView() {
           Save <strong className='font-mono'>{displayKey}</strong> as this
           song's key? This rewrites the stored chords for everyone, it replaces
           the original key and can't be undone (you can transpose back and save
-          again).
+          again). Electric guitar parts follow the new key.
         </p>
         <div className='flex gap-2 justify-end'>
           <Button

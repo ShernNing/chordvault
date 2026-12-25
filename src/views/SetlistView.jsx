@@ -20,6 +20,7 @@ import {
   Clock,
   Share2,
   Link2,
+  Zap,
 } from "lucide-react";
 import {
   DndContext,
@@ -58,6 +59,7 @@ import { measureSetlistItems } from "../lib/printMeasure";
 import { numberSlots } from "../lib/setlistSegments";
 import SetlistFullEditor from "../components/setlist/SetlistFullEditor";
 import SetlistPerformer from "../components/setlist/SetlistPerformer";
+import SetlistEgPanel from "../components/setlist/SetlistEgPanel";
 import { useToast } from "../lib/toast";
 import { DuplicateSlotError } from "../lib/supabaseOps";
 import {
@@ -95,6 +97,7 @@ export default function SetlistView() {
   const [addPanelOpen, setAddPanelOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [performOpen, setPerformOpen] = useState(false);
+  const [egPanelOpen, setEgPanelOpen] = useState(false);
   const [durations, setDurations] = useState({});
   const [sharing, setSharing] = useState(false);
   const [shareLink, setShareLink] = useState("");
@@ -482,6 +485,15 @@ export default function SetlistView() {
           <Button
             variant='secondary'
             size='sm'
+            onClick={() => setEgPanelOpen((o) => !o)}
+            disabled={slots.length === 0}
+            aria-expanded={egPanelOpen}
+          >
+            <Zap size={13} /> Electric
+          </Button>
+          <Button
+            variant='secondary'
+            size='sm'
             onClick={handleShareSetlist}
             loading={sharing}
             disabled={slots.length === 0}
@@ -530,6 +542,10 @@ export default function SetlistView() {
             Copy
           </Button>
         </div>
+      )}
+
+      {egPanelOpen && slots.length > 0 && (
+        <SetlistEgPanel setlist={setlist} slots={slots} />
       )}
 
       <div className='grid grid-cols-1 lg:grid-cols-3 gap-4'>

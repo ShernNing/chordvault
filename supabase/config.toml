@@ -421,3 +421,7 @@ verify_jwt = true
 
 [functions.search-songs]
 verify_jwt = true
+
+# Song recognition. Needs the AUDD_API_TOKEN secret; signed-in users only.
+[functions.identify-song]
+verify_jwt = true

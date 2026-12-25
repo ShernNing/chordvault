@@ -8,6 +8,7 @@ import {
   Music2,
   Timer,
   X,
+  Zap,
 } from "lucide-react";
 import { tapsToBpm } from "../../lib/metronome";
 import { useMetronome } from "../../lib/useMetronome";
@@ -63,6 +64,7 @@ function useAutoScroll(speed) {
  *   onBpmChange  (bpm)=>void  , persist tempo
  *   beatsPerBar  number       , accent every N beats (default 4)
  *   song         object       , for BPM-synced scroll (structure → duration)
+ *   onToggleEg   ()=>void     , show/hide the electric guitar part (egOpen)
  *   onClose      ()=>void     , hide the bar
  */
 export default function PerformBar({
@@ -70,6 +72,8 @@ export default function PerformBar({
   onBpmChange,
   beatsPerBar = 4,
   song = null,
+  egOpen = false,
+  onToggleEg,
   onClose,
 }) {
   const [manualSpeed, setManualSpeed] = useState(30); // px/s, slider value
@@ -272,6 +276,21 @@ export default function PerformBar({
             className='ml-1'
           />
         </div>
+
+        {onToggleEg && (
+          <Tooltip content={egOpen ? "Hide electric part" : "Show electric part"}>
+            <Button
+              variant={egOpen ? "primary" : "secondary"}
+              size='icon-sm'
+              hitArea
+              aria-pressed={egOpen}
+              aria-label='Electric guitar part'
+              onClick={onToggleEg}
+            >
+              <Zap size={14} />
+            </Button>
+          </Tooltip>
+        )}
 
         {onClose && (
           <>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   X,
   ChevronLeft,
@@ -10,6 +10,7 @@ import {
   Timer,
   Hash,
   Type,
+  Zap,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
@@ -24,27 +25,18 @@ import { createScrollAccumulator } from "../../lib/autoScroll";
 import { useWakeLock } from "../../lib/wakeLock";
 import { usePerformSurface } from "../../lib/stageChrome";
 import BeatIndicator from "../song/BeatIndicator";
-import { useKeyboardControls, useDisplaySettings } from "../../lib/hooks";
+import {
+  useKeyboardControls,
+  useDisplaySettings,
+  useLocalStorage,
+} from "../../lib/hooks";
 import { cycleNashville, normalizeNashville } from "../../lib/nashville";
 import { estimateSongSeconds, formatDuration } from "../../lib/songDuration";
 import SongRenderer from "../song/SongRenderer";
+import EgStagePanel from "../song/EgStagePanel";
+import { useAuth } from "../../lib/AuthContext";
+import { useSetlistEgParts, useSetlistPlayers, useSongBpm } from "../../lib/egHooks";
 import { Button, Tooltip, Badge } from "../ui";
-
-// Per-song tempo, same key + JSON encoding SongView's useLocalStorage uses.
-function readBpm(songId) {
-  try {
-    const v = localStorage.getItem(`cv-bpm-${songId}`);
-    return v != null ? JSON.parse(v) : 100;
-  } catch {
-    return 100;
-  }
-}
-
-function writeBpm(songId, bpm) {
-  try {
-    localStorage.setItem(`cv-bpm-${songId}`, JSON.stringify(bpm));
-  } catch {}
-}
 
 function slotDisplay(slot) {
   const song = slot.song;
@@ -65,7 +57,7 @@ function slotDisplay(slot) {
  * Chains songs with prev/next (buttons, arrow keys, or a Bluetooth page pedal),
  * carries each slot's key + capo, auto-scrolls, and has a built-in metronome.
  */
-export default function SetlistPerformer({ slots, onClose }) {
+export default function SetlistPerformer({ setlist, slots, onClose }) {
   const { fontSize, setFontSize } = useDisplaySettings();
   const playable = (slots || []).filter((s) => s.song);
   const [index, setIndex] = useState(0);
@@ -81,27 +73,25 @@ export default function SetlistPerformer({ slots, onClose }) {
   const slot = playable[index];
   const song = slot?.song;
 
+  // Electric parts: load the whole set up front, so later songs don't depend on
+  // the venue's wifi. An assigned player starts on their own part.
+  const { userId, canEditSong } = useAuth();
+  const [egOpen, setEgOpen] = useLocalStorage("cv-eg-stage", false);
+  const setSongs = useMemo(() => (slots || []).map((s) => s.song), [slots]);
+  useSetlistEgParts(setSongs);
+  const { players } = useSetlistPlayers(setlist?.id);
+  const assignedPart =
+    players.find((p) => userId && p.user_id === userId)?.part_name || null;
+
   // Keep the screen awake for the whole set; hide floating app chrome.
   useWakeLock(true);
   usePerformSurface(true);
 
   // Metronome
-  const [bpm, setBpmState] = useState(() => (song ? readBpm(song.id) : 100));
   const tapsRef = useRef([]);
   const beatsPerBar = 4;
-  const songId = song?.id;
-  // Tempo edits persist per song, so they survive song changes and carry
-  // over to the song's own Perform bar.
-  const setBpm = useCallback(
-    (updater) => {
-      setBpmState((prev) => {
-        const next = typeof updater === "function" ? updater(prev) : updater;
-        if (songId != null) writeBpm(songId, next);
-        return next;
-      });
-    },
-    [songId],
-  );
+  // Band tempo when set; edits persist (see useSongBpm).
+  const [bpm, setBpm] = useSongBpm(song, canEditSong(song));
   const {
     metroOn,
     toggle: toggleMetro,
@@ -155,14 +145,16 @@ export default function SetlistPerformer({ slots, onClose }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  // Reset scroll + tempo when the song changes; mark it played.
+  // Reset scroll when the song changes; mark it played. Keyed on the id: saving
+  // a tempo replaces the song object and must not jump the chart to the top.
+  const songId = song?.id;
   useEffect(() => {
-    if (!song) return;
+    if (!songId) return;
+    tapsRef.current = [];
     scrollRef.current?.scrollTo({ top: 0 });
     setScrolling(false);
-    setBpmState(readBpm(song.id));
-    supabaseSongOps.markPlayed(song.id).catch(() => {});
-  }, [index, song]);
+    supabaseSongOps.markPlayed(songId).catch(() => {});
+  }, [index, songId]);
 
   // Auto-scroll the content container.
   useEffect(() => {
@@ -296,6 +288,19 @@ export default function SetlistPerformer({ slots, onClose }) {
           </Button>
         </Tooltip>
 
+        <Tooltip content={egOpen ? "Hide electric part" : "Show electric part"}>
+          <Button
+            variant={egOpen ? "primary" : "ghost"}
+            size='icon-sm'
+            hitArea
+            aria-pressed={egOpen}
+            aria-label='Electric guitar part'
+            onClick={() => setEgOpen((v) => !v)}
+          >
+            <Zap size={14} />
+          </Button>
+        </Tooltip>
+
         <Button
           variant='ghost'
           size='icon-sm'
@@ -315,7 +320,8 @@ export default function SetlistPerformer({ slots, onClose }) {
       )}
 
       {/* ── Scrollable chart ────────────────────────────────────── */}
-      <div ref={scrollRef} className='flex-1 overflow-y-auto px-5 py-6 safe-x'>
+      <div className='flex-1 min-h-0 flex flex-col md:flex-row'>
+      <div ref={scrollRef} className='flex-1 min-h-0 overflow-y-auto px-5 py-6 safe-x'>
         <div className='max-w-3xl mx-auto'>
           <SongRenderer
             key={song.id}
@@ -328,6 +334,22 @@ export default function SetlistPerformer({ slots, onClose }) {
           {/* tail space so the last lines can scroll up into view */}
           <div className='h-[40vh]' />
         </div>
+      </div>
+      {egOpen && (
+        <aside className='h-[42%] md:h-auto md:w-[380px] shrink-0 border-t md:border-t-0 md:border-l border-[var(--color-border)]'>
+          <EgStagePanel
+            key={song.id}
+            song={song}
+            semitones={
+              displayKey && song.original_key
+                ? semitonesFromKeyToKey(song.original_key, displayKey)
+                : 0
+            }
+            displayKey={displayKey}
+            assignedPart={assignedPart}
+          />
+        </aside>
+      )}
       </div>
 
       {/* ── Bottom control bar ──────────────────────────────────── */}

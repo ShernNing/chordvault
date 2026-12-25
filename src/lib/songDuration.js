@@ -26,11 +26,15 @@ export function countBars(parsedContent) {
   return chords > 0 ? chords : nonBlank
 }
 
-/** Per-song performance tempo (localStorage, set by the Perform bar); DEFAULT_BPM otherwise. */
-export function getSongBpm(songId) {
-  if (!songId) return DEFAULT_BPM
+/**
+ * A song's tempo: the shared band tempo (song.bpm) when set, else this device's
+ * own (localStorage, set by the Perform bar), else DEFAULT_BPM.
+ */
+export function getSongBpm(song) {
+  if (Number.isFinite(song?.bpm) && song.bpm > 0) return song.bpm
+  if (!song?.id) return DEFAULT_BPM
   try {
-    const v = localStorage.getItem(`cv-bpm-${songId}`)
+    const v = localStorage.getItem(`cv-bpm-${song.id}`)
     const n = v != null ? JSON.parse(v) : DEFAULT_BPM
     return Number.isFinite(n) && n > 0 ? n : DEFAULT_BPM
   } catch {
@@ -45,7 +49,7 @@ export function getSongBpm(songId) {
 export function estimateSongSeconds(song, bpm, beatsPerBar = 4) {
   const bars = countBars(song?.parsed_content)
   if (!bars) return DEFAULT_SONG_SECONDS
-  const tempo = Number.isFinite(bpm) && bpm > 0 ? bpm : getSongBpm(song?.id)
+  const tempo = Number.isFinite(bpm) && bpm > 0 ? bpm : getSongBpm(song)
   const seconds = (bars * beatsPerBar * 60) / tempo
   return Math.max(MIN_ESTIMATE_SECONDS, Math.round(seconds))
 }
