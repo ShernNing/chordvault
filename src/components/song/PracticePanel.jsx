@@ -8,8 +8,7 @@ import {
   savePracticeAudio,
 } from "../../lib/practice";
 import { decodeAudio, keyMove, keysOfRecording } from "../../lib/leadLine";
-import { shiftFor } from "../../lib/shift";
-import { transposeKey } from "../../lib/transposition";
+import { keyChoices, movedKey, shiftFor } from "../../lib/shift";
 import { useRecordingPlayer } from "../../lib/useRecordingPlayer";
 import { useLocalStorage, useOnlineStatus } from "../../lib/hooks";
 import { useToast } from "../../lib/toast";
@@ -18,10 +17,9 @@ import { useHelperEnabled } from "../../lib/youtubeHelper";
 import { Button, Input, Modal } from "../ui";
 import { Segmented } from "../ui/Menu";
 import GetYouTubeAudio from "./GetYouTubeAudio";
-import RecordingPlayer, { SemitoneStepper } from "./RecordingPlayer";
+import RecordingPlayer, { KeyReadout, SemitoneStepper } from "./RecordingPlayer";
 import YouTubePractice from "./YouTubePractice";
 
-const KEY_STEPS = Array.from({ length: 12 }, (_, i) => i);
 const UNTUNED = { key: null, match: false, shift: 0 };
 
 /**
@@ -48,6 +46,7 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
   // chart or move by a fixed amount. Kept with the audio, on this device.
   const [tune, setTune] = useLocalStorage(`cv-practice-key-${songId}`, UNTUNED);
   const [loops, setLoops] = useLocalStorage(`cv-loops-${songId}`, []);
+  const [unheard, setUnheard] = useState(false); // its key couldn't be worked out
   const move = shiftFor(tune, songKey);
   const player = useRecordingPlayer(track?.blob ?? null, move, {
     onShiftError: () => {
@@ -79,8 +78,10 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
     (async () => {
       const { samples, sampleRate } = await decodeAudio(track.blob);
       const [best] = await keysOfRecording(samples, sampleRate, songKey);
-      if (alive && best) setTune((t) => ({ ...t, key: t.key || best.key }));
-    })().catch(() => {}); // unknown key: it can still be chosen by hand
+      if (!alive) return;
+      if (best) setTune((t) => ({ ...t, key: t.key || best.key }));
+      else setUnheard(true);
+    })().catch(() => alive && setUnheard(true)); // it can still be chosen by hand
     return () => {
       alive = false;
     };
@@ -89,6 +90,7 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
   }, [track, player.loaded, player.tooLong, tune.key]);
 
   const openFile = (file) => {
+    setUnheard(false);
     setTune((t) => ({ ...t, key: null, shift: 0 }));
     setTrack({ blob: file, name: file.name });
     setWatching(false);
@@ -113,6 +115,16 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
     }
     openFile(file);
   };
+
+  const startOver = () => {
+    setUnheard(false);
+    setTune(UNTUNED);
+    player.reload();
+  };
+
+  const heardMove = player.tooLong ? 0 : move;
+  const heardKey = !tune.key ? null : tune.match && heardMove ? songKey : movedKey(tune.key, heardMove);
+  const chartMove = songKey && tune.key ? keyMove(tune.key, songKey) : null;
 
   const saveLink = async (value) => {
     const url = value.trim() ? cleanUrl(value) : null;
@@ -261,46 +273,33 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
       {showVideo && <YouTubePractice videoId={videoId} link={link} />}
       {track && !showVideo && (
         <RecordingPlayer player={player} loops={loops} onLoopsChange={setLoops}>
+          <KeyReadout
+            player={player}
+            original={tune.key}
+            choices={keyChoices(/m$/.test(songKey || "")).map((key) => ({ key, label: key }))}
+            unheard={unheard}
+            heard={heardKey}
+            note={chartMove !== null && heardMove === chartMove ? "same as the chart" : null}
+            onOriginal={(key) => setTune((t) => ({ ...t, key }))}
+            onRefresh={startOver}
+          />
           <div className='flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--color-ink-soft)]'>
-            {songKey && (
-              <label className='flex items-center gap-2'>
-                Recording is in
-                <select
-                  value={tune.key || ""}
-                  onChange={(e) => setTune((t) => ({ ...t, key: e.target.value }))}
-                  className='h-8 px-2 text-sm border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink)]'
-                >
-                  {!tune.key && <option value=''>{player.tooLong ? "Choose its key" : "Listening…"}</option>}
-                  {KEY_STEPS.map((n) => transposeKey(/m$/.test(songKey) ? "Cm" : "C", n)).map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {songKey && tune.key && keyMove(tune.key, songKey) !== 0 && !player.tooLong && (
+            {!!chartMove && !player.tooLong && (
               <Segmented
                 label='Key to hear it in'
                 options={[
-                  { id: "as", label: `Play in ${tune.key}` },
-                  { id: "chart", label: `Play in ${songKey}, like the chart` },
+                  { id: "as", label: `Original, ${tune.key}` },
+                  { id: "chart", label: `Like the chart, ${songKey}` },
                 ]}
-                value={tune.match ? "chart" : move === 0 ? "as" : null}
+                value={tune.match || move === chartMove ? "chart" : move === 0 ? "as" : null}
                 onChange={(v) => setTune((t) => ({ ...t, match: v === "chart", shift: 0 }))}
               />
             )}
-            {songKey && tune.key && keyMove(tune.key, songKey) === 0 && move === 0 && (
-              <span>Same as the chart.</span>
-            )}
             <SemitoneStepper
-              value={player.tooLong ? 0 : move}
+              value={heardMove}
               disabled={player.tooLong}
               onChange={(shift) => setTune((t) => ({ ...t, match: false, shift }))}
             />
-            {tune.key && !tune.match && move !== 0 && !player.tooLong && (
-              <span>Now in {transposeKey(tune.key, move)}.</span>
-            )}
           </div>
         </RecordingPlayer>
       )}

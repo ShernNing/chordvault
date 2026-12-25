@@ -12,7 +12,8 @@ export const loopReady = (loop) => loop.a != null && loop.b != null && loop.b - 
  */
 export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
   const engineRef = useRef(null)
-  const [loadedBlob, setLoadedBlob] = useState(null)
+  const [attempt, setAttempt] = useState(0) // goes up to load the same recording again
+  const [ready, setReady] = useState(null) // the { blob, attempt } that loaded
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [length, setLength] = useState(0)
@@ -58,7 +59,6 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
   }, [nextRound])
 
   useEffect(() => {
-    setLoadedBlob(null)
     setPlaying(false)
     setTime(0)
     setLength(0)
@@ -71,15 +71,15 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
     let alive = true
     engineRef.current
       .load(blob)
-      .then((ok) => alive && ok && setLoadedBlob(blob))
+      .then((ok) => alive && ok && setReady({ blob, attempt }))
       .catch((e) => alive && setError(e))
     return () => {
       alive = false
     }
-  }, [blob])
+  }, [blob, attempt])
 
   const tooLong = !canShift(length)
-  const loaded = !!blob && loadedBlob === blob
+  const loaded = !!blob && ready?.blob === blob && ready.attempt === attempt
   const wanted = tooLong ? 0 : semitones
   useEffect(() => {
     if (!loaded) return undefined
@@ -125,6 +125,8 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
     engineRef.current?.seek(t)
     setTime(t)
   }, [])
+  /** Load the recording afresh, from the start. Speed stays as it is. */
+  const reload = useCallback(() => setAttempt((n) => n + 1), [])
   const toggle = useCallback(() => {
     const engine = engineRef.current
     if (!engine) return
@@ -134,6 +136,6 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
 
   return {
     loaded, playing, time, length, speed, loop, faster, round, shifting, tooLong, error,
-    toggle, seek, setSpeed, setLoop, setFaster,
+    toggle, seek, reload, setSpeed, setLoop, setFaster,
   }
 }

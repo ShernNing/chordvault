@@ -12,7 +12,7 @@ import { Segmented } from "../components/ui/Menu";
 import GetYouTubeAudio from "../components/song/GetYouTubeAudio";
 import KeepWithSong from "../components/song/KeepWithSong";
 import KeyPicker from "../components/song/KeyPicker";
-import RecordingPlayer, { SemitoneStepper } from "../components/song/RecordingPlayer";
+import RecordingPlayer, { KeyReadout, SemitoneStepper } from "../components/song/RecordingPlayer";
 
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 
@@ -116,7 +116,13 @@ export default function Transpose() {
     refresh();
   };
 
-  const heardKey = key ? movedKey(key, semitones) : null;
+  const newKey = key ? movedKey(key, semitones) : null;
+  const startOver = () => {
+    setOriginal(false);
+    setUnheard(false);
+    change({ key: null, semitones: 0 });
+    player.reload();
+  };
   const locked = !player.loaded || player.tooLong;
 
   return (
@@ -144,7 +150,7 @@ export default function Transpose() {
       </label>
       {hasHelper && <GetYouTubeAudio onFile={openRecording} />}
 
-      {recording && !player.error && (
+      {recording && (player.loaded || !player.error) && (
         <section
           aria-label={recording.name}
           className='space-y-4 p-4 border border-[var(--color-border)] rounded-lg bg-[var(--color-bg-warm)]'
@@ -152,25 +158,19 @@ export default function Transpose() {
           <h2 className='text-sm font-semibold text-[var(--color-ink)] break-words'>{recording.name}</h2>
           <RecordingPlayer player={player}>
             <div className='space-y-3'>
-              <label className='flex flex-wrap items-center gap-2 text-sm text-[var(--color-ink-soft)]'>
-                Recording is in
-                <select
-                  value={key || ""}
-                  onChange={(e) => change({ key: e.target.value })}
-                  className='h-9 px-2 text-sm border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink)]'
-                >
-                  {!key && <option value=''>{unheard || player.tooLong ? "Choose its key" : "Listening…"}</option>}
-                  {keyChoices().map((k) => (
-                    <option key={k} value={k}>
-                      {keyLabel(k)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <KeyReadout
+                player={player}
+                original={key}
+                choices={keyChoices().map((k) => ({ key: k, label: keyLabel(k) }))}
+                unheard={unheard}
+                heard={original || player.tooLong ? key : newKey}
+                onOriginal={(k) => change({ key: k })}
+                onRefresh={startOver}
+              />
               <div className='space-y-1.5'>
                 <p className='text-sm text-[var(--color-ink-soft)]'>Play in</p>
                 <KeyPicker
-                  value={heardKey}
+                  value={newKey}
                   disabled={locked || !key}
                   onChange={(k) => move(shiftFor({ key, match: true }, k))}
                 />
@@ -181,8 +181,8 @@ export default function Transpose() {
                   <Segmented
                     label='Listen to'
                     options={[
-                      { id: "original", label: "Original" },
-                      { id: "new", label: "New key" },
+                      { id: "original", label: key ? `Original, ${key}` : "Original" },
+                      { id: "new", label: key ? `New key, ${newKey}` : "New key" },
                     ]}
                     value={original ? "original" : "new"}
                     onChange={(v) => setOriginal(v === "original")}

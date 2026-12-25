@@ -47,12 +47,11 @@ export function createRecordingEngine({
     resolve(true)
   }
   const onError = () => {
-    if (!swap) return
-    const { reject } = swap
+    const failed = swap
     swap = null
     wantPlay = false
     onChange()
-    reject(new Error("This browser can't play that file"))
+    failed?.reject(new Error("This browser can't play that file"))
   }
   const onPlayState = () => {
     if (swap) return // the element pauses itself when its file changes

@@ -528,10 +528,10 @@ export default function SongView() {
           )}
         </div>
 
-        {/* Main actions; everything else is in More */}
+        {/* Main actions; everything else is in More. Filled means it's on. */}
         <div className='flex flex-wrap items-center gap-2 no-print'>
           <Button
-            variant={showPerform ? "secondary" : "primary"}
+            variant={showPerform ? "primary" : "secondary"}
             size='lg'
             className='px-4'
             aria-pressed={showPerform}
@@ -548,7 +548,7 @@ export default function SongView() {
             <Guitar size={16} /> Electric
           </Button>
           <Button
-            variant='secondary'
+            variant={showPractice ? "primary" : "secondary"}
             size='lg'
             className='px-4'
             aria-pressed={showPractice}

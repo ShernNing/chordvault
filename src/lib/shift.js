@@ -27,7 +27,8 @@ export function shiftFor({ key, match, shift = 0 }, songKey) {
 }
 
 /** The twelve keys to choose from, spelled the way a heard key is. */
-export const keyChoices = () => Array.from({ length: 12 }, (_, n) => transposeKey('C', n))
+export const keyChoices = (minor = false) =>
+  Array.from({ length: 12 }, (_, n) => transposeKey(minor ? 'Cm' : 'C', n))
 
 /** Listening can't tell a major key from the minor with the same notes, so name both. */
 export const keyLabel = (key) => `${key} (or ${relativeKey(key)})`
@@ -35,7 +36,7 @@ export const keyLabel = (key) => `${key} (or ${relativeKey(key)})`
 /** The key a recording in `key` is heard in after a move, as one of `keyChoices`. */
 export const movedKey = (key, semitones) => {
   const moved = transposeKey(key, semitones)
-  return keyChoices().find((k) => keyMove(k, moved) === 0)
+  return keyChoices(/m$/.test(key)).find((k) => keyMove(k, moved) === 0)
 }
 
 /** A heard key, named to match a song: a minor song's recording goes by the minor name. */

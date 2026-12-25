@@ -48,4 +48,11 @@ describe('moving a recording to another key', () => {
     const offered = Array.from({ length: 12 }, (_, n) => transposeKey('Cm', n))
     for (const key of keyChoices()) expect(offered).toContain(keyForSong(key, 'Am'))
   })
+  it('names minor keys the way the minor list does', () => {
+    expect(keyChoices(true)[0]).toBe('Cm')
+    for (const key of keyChoices(true)) {
+      for (let n = -12; n <= 12; n++) expect(keyChoices(true)).toContain(movedKey(key, n))
+    }
+    expect(movedKey('Am', 2)).toBe('Bm')
+  })
 })

@@ -138,4 +138,14 @@ describe('playing a recording in another key', () => {
     media.broken = true
     await expect(engine.load(song)).rejects.toThrow()
   })
+
+  it('stops showing as playing when the sound breaks off, and loading again brings it back', async () => {
+    const { engine, media } = await setup()
+    await engine.play()
+    media.dispatchEvent(new Event('error'))
+    expect(engine.playing).toBe(false)
+    await engine.load(song)
+    await engine.play()
+    expect(engine.playing).toBe(true)
+  })
 })

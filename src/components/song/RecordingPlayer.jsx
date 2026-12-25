@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Minus, Pause, Play, Plus } from "lucide-react";
+import { ArrowRight, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { clockText } from "../../lib/practice";
 import { MAX_SHIFT, MAX_SHIFT_SECONDS, clampShift } from "../../lib/shift";
 import { loopReady, NO_LOOP } from "../../lib/useRecordingPlayer";
@@ -41,11 +41,57 @@ export function SemitoneStepper({ value, onChange, disabled = false }) {
 }
 
 /**
+ * The recording's own key (heard, or corrected in the list) next to the key it
+ * plays in now. `note` goes after it; `onRefresh` starts the recording over.
+ */
+export function KeyReadout({ player, original, choices, unheard, heard, note, onOriginal, onRefresh }) {
+  return (
+    <div className='flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--color-ink-soft)]'>
+      <label className='flex items-center gap-2'>
+        Original key
+        <select
+          value={original || ""}
+          onChange={(e) => onOriginal(e.target.value)}
+          className='h-9 px-2 text-sm border border-[var(--color-border)] rounded bg-[var(--color-bg)] text-[var(--color-ink)]'
+        >
+          {!original && <option value=''>{unheard || player.tooLong ? "Choose its key" : "Listening…"}</option>}
+          {choices.map(({ key, label }) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {heard && (
+        <span className='inline-flex items-center gap-3'>
+          <ArrowRight size={14} className='shrink-0' aria-hidden='true' />
+          <span role='status'>
+            {player.shifting ? "Changing to" : "Now in"}{" "}
+            <strong className='text-lg font-semibold text-[var(--color-ink)]'>{heard}</strong>
+            {note && `, ${note}`}
+          </span>
+        </span>
+      )}
+      {!heard && player.shifting && <span role='status'>Changing key…</span>}
+      <Button
+        variant='ghost'
+        size='sm'
+        hitArea
+        title='Load it again, listen for its key again and go back to the original key'
+        onClick={onRefresh}
+      >
+        <RotateCcw size={12} /> Refresh
+      </Button>
+    </div>
+  );
+}
+
+/**
  * Controls for a `useRecordingPlayer`. `children` (key controls) sit under the
  * position bar. Leave out `onLoopsChange` to hide named loops.
  */
 export default function RecordingPlayer({ player, loops = [], onLoopsChange, children }) {
-  const { playing, time, length, speed, loop, faster, round, shifting, tooLong } = player;
+  const { playing, time, length, speed, loop, faster, round, tooLong } = player;
   const { toggle, seek, setSpeed, setLoop, setFaster } = player;
   const [loopName, setLoopName] = useState("");
   const ready = loopReady(loop);
@@ -82,11 +128,6 @@ export default function RecordingPlayer({ player, loops = [], onLoopsChange, chi
       {tooLong && (
         <p className='text-sm text-[var(--color-ink-soft)]'>
           Changing key works up to {MAX_SHIFT_SECONDS / 60} minutes.
-        </p>
-      )}
-      {shifting && (
-        <p role='status' className='text-sm text-[var(--color-ink-soft)]'>
-          Changing key…
         </p>
       )}
 
