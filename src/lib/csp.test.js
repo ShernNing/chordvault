@@ -47,4 +47,8 @@ describe('Content-Security-Policy', () => {
     expect(directive('script-src')).not.toMatch(/'unsafe-eval'|blob:|\*/)
     expect(directive('frame-src')).toBe('frame-src https://www.youtube-nocookie.com https://www.youtube.com')
   })
+
+  it("reaches the YouTube helper on this computer, and no other local address", () => {
+    expect(directive('connect-src').match(/http:\S+/g)).toEqual(['http://127.0.0.1:47822'])
+  })
 })

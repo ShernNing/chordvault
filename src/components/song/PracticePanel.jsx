@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, Trash2, Upload } from "lucide-react";
-import { cleanUrl, loadPracticeAudio, removePracticeAudio, savePracticeAudio } from "../../lib/practice";
+import {
+  cleanUrl,
+  keepAudio,
+  loadPracticeAudio,
+  removePracticeAudio,
+  savePracticeAudio,
+} from "../../lib/practice";
 import { decodeAudio, keyMove, keysOfRecording } from "../../lib/leadLine";
 import { shiftFor } from "../../lib/shift";
 import { transposeKey } from "../../lib/transposition";
@@ -8,8 +14,10 @@ import { useRecordingPlayer } from "../../lib/useRecordingPlayer";
 import { useLocalStorage, useOnlineStatus } from "../../lib/hooks";
 import { useToast } from "../../lib/toast";
 import { youTubeId } from "../../lib/youtube";
-import { Button, Input } from "../ui";
+import { useHelperEnabled } from "../../lib/youtubeHelper";
+import { Button, Input, Modal } from "../ui";
 import { Segmented } from "../ui/Menu";
+import GetYouTubeAudio from "./GetYouTubeAudio";
 import RecordingPlayer, { SemitoneStepper } from "./RecordingPlayer";
 import YouTubePractice from "./YouTubePractice";
 
@@ -31,6 +39,8 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
   const [track, setTrack] = useState(null); // { blob, name }
   const [checked, setChecked] = useState(false); // looked for saved audio yet?
   const [watching, setWatching] = useState(false); // the video, when there is audio too
+  const [replacing, setReplacing] = useState(null); // answers "replace the saved audio?"
+  const [hasHelper] = useHelperEnabled();
   const online = useOnlineStatus();
   const videoId = online ? youTubeId(link) : null;
   const showVideo = !!videoId && checked && (watching || !track);
@@ -78,16 +88,30 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track, tune.key]);
 
-  const pickFile = async (file) => {
-    if (!file) return;
-    setTune((t) => ({ ...t, key: null }));
+  const openFile = (file) => {
+    setTune((t) => ({ ...t, key: null, shift: 0 }));
     setTrack({ blob: file, name: file.name });
     setWatching(false);
+  };
+  const pickFile = async (file) => {
+    if (!file) return;
+    openFile(file);
     try {
       await savePracticeAudio(songId, file);
     } catch {
       toast.info("Loaded for now, but this device has no room to keep it");
     }
+  };
+  const keepFetched = async (file) => {
+    const confirm = () => new Promise((answer) => setReplacing(() => answer));
+    try {
+      if (!(await keepAudio(songId, file, { confirm }))) return;
+    } catch {
+      toast.info("Loaded for now, but this device has no room to keep it");
+    } finally {
+      setReplacing(null);
+    }
+    openFile(file);
   };
 
   const saveLink = async (value) => {
@@ -204,6 +228,21 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
           </Button>
         )}
       </div>
+
+      {hasHelper && videoId && <GetYouTubeAudio videoId={videoId} onFile={keepFetched} />}
+      <Modal isOpen={!!replacing} onClose={() => replacing?.(false)} title='Replace the audio?'>
+        <div className='space-y-4 text-sm text-[var(--color-ink)]'>
+          <p>Replace the audio saved for {song.title}?</p>
+          <div className='flex gap-2'>
+            <Button variant='primary' size='sm' onClick={() => replacing?.(true)}>
+              Replace
+            </Button>
+            <Button variant='secondary' size='sm' onClick={() => replacing?.(false)}>
+              Keep the old one
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {track && videoId && (
         <Segmented

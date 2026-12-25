@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   User, Shield, LogOut, LogIn, CloudOff, Wifi, Music2, Play,
   ListMusic, Copy, Check, X, Mail, Calendar, Type, ShieldCheck,
-  Users, AlertCircle, Eye,
+  Users, AlertCircle, Eye, AudioLines,
 } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import { useSongs, useSetlists, useDisplaySettings, useOnlineStatus, FONT_OPTIONS } from '../lib/hooks'
@@ -13,6 +13,7 @@ import { Badge, Button, Select, EmptyState, Skeleton } from '../components/ui'
 import AuthModal from '../components/auth/AuthModal'
 import { GuideSection } from '../components/onboarding/Onboarding'
 import { useToast } from '../lib/toast'
+import { useHelperEnabled } from '../lib/youtubeHelper'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -116,6 +117,7 @@ export default function Profile() {
         <DisplaySettingsPanel />
       </div>
 
+      {isSuperuser && <HelperPanel />}
       {isSuperuser && <AdminPanel meUserId={userId} />}
     </div>
   )
@@ -261,6 +263,29 @@ function DisplaySettingsPanel() {
         </Select>
         <p className="text-xs text-[var(--color-ink-muted)]">Saved to this browser. Applies to every song sheet.</p>
       </div>
+    </Panel>
+  )
+}
+
+// ─── YouTube helper (see helper/README.md) ───────────────────────────────────
+function HelperPanel() {
+  const [on, setOn] = useHelperEnabled()
+  return (
+    <Panel icon={AudioLines} title="YouTube audio">
+      <label className="flex items-start gap-3 p-4 text-sm text-[var(--color-ink)] cursor-pointer">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={e => setOn(e.target.checked)}
+          className="w-4 h-4 mt-0.5 accent-[var(--color-ink)]"
+        />
+        <span>
+          This computer has the YouTube helper
+          <span className="block text-xs text-[var(--color-ink-soft)] mt-0.5">
+            Adds "Get audio" to Transpose and Practice. The helper is a small program on your Mac. Saved to this browser.
+          </span>
+        </span>
+      </label>
     </Panel>
   )
 }

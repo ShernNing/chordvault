@@ -7,8 +7,10 @@ import { clampShift, keyChoices, keyLabel, shiftFor } from "../lib/shift";
 import { useToast } from "../lib/toast";
 import { transposeKey } from "../lib/transposition";
 import { useRecordingPlayer } from "../lib/useRecordingPlayer";
+import { useHelperEnabled } from "../lib/youtubeHelper";
 import { Button } from "../components/ui";
 import { Segmented } from "../components/ui/Menu";
+import GetYouTubeAudio from "../components/song/GetYouTubeAudio";
 import KeepWithSong from "../components/song/KeepWithSong";
 import KeyPicker from "../components/song/KeyPicker";
 import RecordingPlayer, { SemitoneStepper } from "../components/song/RecordingPlayer";
@@ -19,6 +21,7 @@ const signed = (n) => (n > 0 ? `+${n}` : String(n));
 export default function Transpose() {
   const toast = useToast();
   const { isLoggedIn } = useAuth();
+  const [hasHelper] = useHelperEnabled();
   const [recording, setRecording] = useState(null); // { id, name, blob, key, semitones, at }
   const [original, setOriginal] = useState(false); // comparing with the untouched recording
   const [unheard, setUnheard] = useState(false); // its key couldn't be worked out
@@ -139,6 +142,7 @@ export default function Transpose() {
           }}
         />
       </label>
+      {hasHelper && <GetYouTubeAudio onFile={openRecording} />}
 
       {recording && !player.error && (
         <section
