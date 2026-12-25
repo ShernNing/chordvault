@@ -1,0 +1,55 @@
+# The YouTube helper on a real Windows computer: its tests, then install, use,
+# update and remove it the way helper/README.md says.
+name: YouTube helper on Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ['helper/**', '.github/workflows/helper-windows.yml']
+  pull_request:
+    paths: ['helper/**', '.github/workflows/helper-windows.yml']
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run helper
+      - name: Install yt-dlp
+        run: winget install yt-dlp.yt-dlp --accept-source-agreements --accept-package-agreements --disable-interactivity
+      - name: Install the helper
+        run: powershell -ExecutionPolicy Bypass -File helper\install.ps1
+      - name: It finds yt-dlp
+        run: |
+          $h = Invoke-RestMethod http://127.0.0.1:47822/health -Headers @{ Origin = 'http://localhost:5173' }
+          $h
+          if (-not $h.ytDlp) { exit 1 }
+      # YouTube often turns GitHub's computers away. Being turned away still
+      # proves that yt-dlp ran and that its answer was understood.
+      - name: It fetches a video, or says why not
+        shell: bash
+        run: |
+          code=$(curl -s -o out -D headers -w '%{http_code}' -H 'Origin: http://localhost:5173' 'http://127.0.0.1:47822/audio?v=jNQXAC9IVRw')
+          echo "$code"; cat headers
+          if [ "$code" = 200 ]; then test "$(wc -c < out)" -gt 50000; else cat out; grep -qE 'BOT_CHECK|RATE_LIMIT|UNAVAILABLE' out; fi
+      - name: Installing again replaces it
+        run: powershell -ExecutionPolicy Bypass -File helper\install.ps1
+      - name: Removing it stops it and leaves nothing
+        run: |
+          powershell -ExecutionPolicy Bypass -File helper\install.ps1 -Uninstall
+          Start-Sleep 2
+          if (Get-NetTCPConnection -LocalPort 47822 -State Listen -ErrorAction SilentlyContinue) { Write-Host 'Still running'; exit 1 }
+          if (Test-Path "$env:LOCALAPPDATA\ChordVault YouTube helper") { Write-Host 'Files left'; exit 1 }
+          if (Get-ChildItem $env:TEMP -Filter 'chordvault-*') { Write-Host 'Downloads left'; exit 1 }
+      - name: Its log, if something failed
+        if: failure()
+        run: Get-Content "$env:LOCALAPPDATA\ChordVault YouTube helper\helper.log" -ErrorAction SilentlyContinue

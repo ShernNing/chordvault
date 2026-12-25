@@ -1,4 +1,4 @@
-// The YouTube helper: a small program on the owner's Mac (see helper/README.md).
+// The YouTube helper: a small program on the owner's computer (see helper/README.md).
 // Contacted only on a click, because Chrome asks permission the first time.
 import { useLocalStorage } from './hooks'
 

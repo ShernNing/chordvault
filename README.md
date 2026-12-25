@@ -189,7 +189,7 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
   original, slow down and loop. Works out the recording's key by itself
 - Changing key works on recordings up to 20 minutes; longer ones still play, slow down and loop
 - Everything stays on the device. The last 10 recordings are kept there, and any can be kept with a song
-- Optional: get a YouTube video's sound through a small helper on your own Mac (see `helper/README.md`).
+- Optional: get a YouTube video's sound through a small helper on your own Mac or Windows computer (see `helper/README.md`).
   A superuser turns it on for that computer in Profile
 
 ### Capo

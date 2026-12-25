@@ -4,7 +4,7 @@ import { youTubeId } from "../../lib/youtube";
 import { fetchYouTubeAudio } from "../../lib/youtubeHelper";
 import { Button, Input } from "../ui";
 
-/** Get a video's sound through the Mac helper. Without a `videoId` it asks for a link. */
+/** Get a video's sound through the helper on this computer. Without a `videoId` it asks for a link. */
 export default function GetYouTubeAudio({ videoId = null, onFile }) {
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);

@@ -3,7 +3,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import http from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { classifyYtError, createHelper, createRunner, isStale, ytDlpArgs } from './server.js'
+import { classifyYtError, createHelper, createRunner, exec, isStale, ytDlpArgs, ytDlpCommands, ytDlpPlaces } from './server.js'
+
+const WINDOWS = process.platform === 'win32'
 
 const ORIGIN = 'https://chordvault-ten.vercel.app'
 const HOST = '127.0.0.1:47822'
@@ -183,7 +185,60 @@ describe('yt-dlp', () => {
   })
 })
 
-describe('running yt-dlp for real', () => {
+describe('finding yt-dlp', () => {
+  it("looks in Homebrew's folders first on a Mac", () => {
+    expect(ytDlpPlaces('darwin', { PATH: '/pip/bin:/usr/bin' })).toEqual([
+      '/opt/homebrew/bin/yt-dlp', '/usr/local/bin/yt-dlp', '/pip/bin/yt-dlp', '/usr/bin/yt-dlp',
+    ])
+  })
+  it("looks where winget and Scoop put it on Windows, even before PATH knows", () => {
+    const places = ytDlpPlaces('win32', {
+      LOCALAPPDATA: 'C:\\Users\\Jo\\AppData\\Local', USERPROFILE: 'C:\\Users\\Jo', PATH: 'C:\\Tools;;D:\\bin',
+    })
+    expect(places[0]).toBe('C:\\Users\\Jo\\AppData\\Local\\Microsoft\\WinGet\\Links\\yt-dlp.exe')
+    expect(places).toContain('C:\\Users\\Jo\\scoop\\shims\\yt-dlp.exe')
+    expect(places.slice(-2)).toEqual(['C:\\Tools\\yt-dlp.exe', 'D:\\bin\\yt-dlp.exe'])
+  })
+  it('never looks in the folder it happens to be started from', () => {
+    for (const p of ytDlpPlaces('win32', { PATH: ';' })) expect(p).toMatch(/^[A-Z]:\\/)
+    for (const p of ytDlpPlaces('darwin', { PATH: ':' })) expect(p).toMatch(/^\//)
+  })
+  it('gives the install command for the computer it runs on', () => {
+    expect(ytDlpCommands('darwin')).toEqual({ install: 'brew install yt-dlp', update: 'brew upgrade yt-dlp' })
+    expect(ytDlpCommands('win32')).toEqual({ install: 'winget install yt-dlp.yt-dlp', update: 'winget upgrade yt-dlp.yt-dlp' })
+  })
+})
+
+describe('stopping a program', () => {
+  const node = (code, options) => exec(process.execPath, ['-e', code], options)
+
+  it('hands back what it printed', async () => {
+    expect(await node('console.log("hi")')).toBe('hi')
+  })
+  it('ends it when told to, or when it takes too long', async () => {
+    const stop = new AbortController()
+    const going = node('setTimeout(() => {}, 20000)', { signal: stop.signal })
+    setTimeout(() => stop.abort(), 100)
+    await expect(going).rejects.toMatchObject({ late: false })
+    await expect(node('setTimeout(() => {}, 20000)', { timeout: 200 })).rejects.toMatchObject({ late: true })
+    await expect(node('console.log("hi")', { signal: stop.signal })).rejects.toBeTruthy()
+  })
+  // yt-dlp.exe unpacks itself and starts a second program that does the work.
+  it.runIf(WINDOWS)('ends the programs it started too', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'cv-tree-')), 'pid')
+    const inner = `require('fs').writeFileSync(${JSON.stringify(file)}, String(process.pid)); setTimeout(() => {}, 20000)`
+    const stop = new AbortController()
+    const going = node(`require('child_process').spawnSync(process.execPath, ['-e', ${JSON.stringify(inner)}])`, { signal: stop.signal })
+    going.catch(() => {})
+    await vi.waitFor(() => expect(existsSync(file) && readFileSync(file, 'utf8')).toBeTruthy(), 5000)
+    stop.abort()
+    await expect(going).rejects.toBeTruthy()
+    await vi.waitFor(() => expect(() => process.kill(Number(readFileSync(file, 'utf8')), 0)).toThrow(), 5000)
+  })
+})
+
+// The stand-in is a shell script, which Windows can't run.
+describe.skipIf(WINDOWS)('running yt-dlp for real', () => {
   const here = mkdtempSync(join(tmpdir(), 'cv-fake-ytdlp-'))
   const temp = mkdtempSync(join(tmpdir(), 'cv-fake-temp-'))
   afterEach(() => { for (const f of readdirSync(temp)) rmSync(join(temp, f), { recursive: true }) })

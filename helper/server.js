@@ -1,11 +1,11 @@
-// Fetches the sound of a YouTube video for ChordVault, on this Mac only.
-// One file, no packages: install.sh copies it on its own. See README.md.
+// Fetches the sound of a YouTube video for ChordVault, on this computer only.
+// One file, no packages: the installers copy it on its own. See README.md.
 import { execFile } from 'node:child_process'
 import { createReadStream, existsSync, realpathSync } from 'node:fs'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import http from 'node:http'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { delimiter, dirname, join, posix, win32 } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -17,6 +17,12 @@ const ORIGINS = [
   ...[5173, 5180].flatMap((port) => [`http://localhost:${port}`, `http://127.0.0.1:${port}`]),
 ]
 const MAX_SECONDS = 20 * 60
+const WINDOWS = process.platform === 'win32'
+
+export const ytDlpCommands = (platform = process.platform) =>
+  platform === 'win32'
+    ? { install: 'winget install yt-dlp.yt-dlp', update: 'winget upgrade yt-dlp.yt-dlp' }
+    : { install: 'brew install yt-dlp', update: 'brew upgrade yt-dlp' }
 
 // ── Failures, as { code, hint } ──
 const STATUS = { FORBIDDEN: 403, NOT_FOUND: 404, BAD_ID: 400, BUSY: 429, TOO_LONG: 422, NO_YTDLP: 500 }
@@ -26,7 +32,7 @@ const HINT = {
   BAD_ID: 'That is not a YouTube video.',
   BUSY: 'Another video is still being fetched. Try again when it is done.',
   TOO_LONG: 'Only videos up to 20 minutes work, and no live streams.',
-  NO_YTDLP: 'yt-dlp is not installed. Install it with: brew install yt-dlp',
+  NO_YTDLP: `yt-dlp is not installed. Install it with: ${ytDlpCommands().install}`,
   UNAVAILABLE: 'This video is private, removed, age-restricted or not available in your country.',
   BOT_CHECK: 'YouTube asked for proof that this is not a robot. Try again in a few minutes.',
   FORMAT: "YouTube didn't offer sound that can be fetched for this video.",
@@ -71,25 +77,62 @@ export const ytDlpArgs = (id, dir) => [
   `https://www.youtube.com/watch?v=${id}`,
 ]
 
-// Homebrew's first: an older pip copy can come earlier on PATH.
-const findYtDlp = () =>
-  ['/opt/homebrew/bin', '/usr/local/bin', ...(process.env.PATH || '').split(delimiter)]
-    .map((dir) => join(dir, 'yt-dlp'))
-    .find((path) => existsSync(path))
+/** Where yt-dlp gets installed, best first: an older pip copy can come earlier on PATH. */
+function installDirs(platform, vars) {
+  if (platform !== 'win32') return ['/opt/homebrew/bin', '/usr/local/bin']
+  const winget = win32.join(vars.LOCALAPPDATA || '', 'Microsoft', 'WinGet')
+  return [
+    win32.join(winget, 'Links'),
+    win32.join(winget, 'Packages', 'yt-dlp.yt-dlp_Microsoft.Winget.Source_8wekyb3d8bbwe'),
+    win32.join(vars.USERPROFILE || '', 'scoop', 'shims'),
+  ].filter(win32.isAbsolute)
+}
+
+export function ytDlpPlaces(platform = process.platform, vars = process.env) {
+  const { delimiter, isAbsolute, join } = platform === 'win32' ? win32 : posix
+  return [...installDirs(platform, vars), ...(vars.PATH || '').split(delimiter).filter(isAbsolute)]
+    .map((dir) => join(dir, platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp'))
+}
+
+const findYtDlp = () => ytDlpPlaces().find((path) => existsSync(path))
 
 // Started at login, a program gets almost no PATH and no language setting.
+// Windows spells it Path, and two spellings at once would be ambiguous.
 const env = {
-  ...process.env,
-  PATH: [dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin', process.env.PATH || '/usr/bin:/bin'].join(delimiter),
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')),
+  PATH: [dirname(process.execPath), ...installDirs(process.platform, process.env), process.env.PATH || '/usr/bin:/bin'].join(delimiter),
   LC_ALL: 'en_US.UTF-8',
 }
 
-const exec = (file, args, options) =>
+// yt-dlp.exe starts a second program that does the work, and Windows would leave
+// that one running.
+const end = (child) =>
+  WINDOWS
+    ? execFile(win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], () => {})
+    : child.kill()
+
+/** Runs a program and gives back what it printed. Fails with `late` when `timeout` ran out. */
+export const exec = (file, args, { signal, timeout } = {}) =>
   new Promise((resolve, reject) => {
-    execFile(file, args, { env, ...options }, (error, stdout, stderr) =>
-      error ? reject(Object.assign(error, { stderr })) : resolve(stdout.trim()),
-    )
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+    let late = false
+    let timer
+    const child = execFile(file, args, { env, windowsHide: true }, (error, stdout, stderr) => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', stop)
+      if (error) reject(Object.assign(error, { stderr, late }))
+      else resolve(stdout.trim())
+    })
+    const stop = () => end(child)
+    signal?.addEventListener('abort', stop, { once: true })
+    if (timeout) timer = setTimeout(() => { late = true; stop() }, timeout)
   })
+
+// Windows holds on to files for a moment after the program using them has ended.
+const clear = (dir) => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {})
 
 const versionOf = (bin) => exec(bin, ['--version'], { timeout: 20_000 }).catch(() => null)
 
@@ -105,11 +148,11 @@ export function createRunner({ find = findYtDlp, temp = tmpdir(), today = () => 
       if (!existsSync(path)) throw fail('TOO_LONG') // skipped by the filter, which isn't an error
       return { path, title, dir }
     } catch (e) {
-      await rm(dir, { recursive: true, force: true })
+      await clear(dir)
       if (e.hint || signal.aborted) throw e
-      const { code, hint } = e.killed ? { code: 'TIMEOUT', hint: HINT.TIMEOUT } : classifyYtError(e.stderr)
+      const { code, hint } = e.late ? { code: 'TIMEOUT', hint: HINT.TIMEOUT } : classifyYtError(e.stderr)
       const old = isStale(await versionOf(bin), today())
-      throw fail(code, old ? `${hint} yt-dlp is over a month old. Update it with: brew upgrade yt-dlp` : hint)
+      throw fail(code, old ? `${hint} yt-dlp is over a month old. Update it with: ${ytDlpCommands().update}` : hint)
     }
   }
 }
@@ -150,7 +193,7 @@ export function createHelper({ run = createRunner(), origins = ORIGINS, version 
       else refuse(res, e.hint ? e : fail('UNKNOWN'))
     } finally {
       busy = false
-      if (files) await rm(files.dir, { recursive: true, force: true })
+      if (files) await clear(files.dir)
     }
     return undefined
   }

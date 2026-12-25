@@ -282,7 +282,7 @@ function HelperPanel() {
         <span>
           This computer has the YouTube helper
           <span className="block text-xs text-[var(--color-ink-soft)] mt-0.5">
-            Adds "Get audio" to Transpose and Practice. The helper is a small program on your Mac. Saved to this browser.
+            Adds "Get audio" to Transpose and Practice. The helper is a small program you install on a Mac or Windows computer. Saved to this browser.
           </span>
         </span>
       </label>
