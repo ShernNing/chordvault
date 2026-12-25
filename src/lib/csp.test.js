@@ -18,12 +18,11 @@ function inlineScripts(source) {
   return [...source.matchAll(re)].map((m) => m[1]).filter((s) => s.trim())
 }
 
-function cspScriptSrc() {
+function directive(name) {
   for (const rule of vercel.headers ?? []) {
     for (const h of rule.headers ?? []) {
       if (h.key.toLowerCase() === 'content-security-policy') {
-        const directive = h.value.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src'))
-        return directive ?? ''
+        return h.value.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) ?? ''
       }
     }
   }
@@ -32,7 +31,7 @@ function cspScriptSrc() {
 
 describe('Content-Security-Policy', () => {
   it('allows every inline script in index.html by its exact sha256 hash', () => {
-    const scriptSrc = cspScriptSrc()
+    const scriptSrc = directive('script-src')
     expect(scriptSrc).not.toBe('')
     expect(scriptSrc).not.toContain("'unsafe-inline'")
     const scripts = inlineScripts(html)
@@ -41,5 +40,11 @@ describe('Content-Security-Policy', () => {
       const hash = `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`
       expect(scriptSrc, `update vercel.json script-src to include ${hash}`).toContain(hash)
     }
+  })
+
+  it("lets YouTube's player in, and nothing wider", () => {
+    expect(directive('script-src')).toContain('https://www.youtube.com')
+    expect(directive('script-src')).not.toMatch(/'unsafe-eval'|blob:|\*/)
+    expect(directive('frame-src')).toBe('frame-src https://www.youtube-nocookie.com https://www.youtube.com')
   })
 })

@@ -5,11 +5,13 @@ import { decodeAudio, keyMove, keysOfRecording } from "../../lib/leadLine";
 import { shiftFor } from "../../lib/shift";
 import { transposeKey } from "../../lib/transposition";
 import { useRecordingPlayer } from "../../lib/useRecordingPlayer";
-import { useLocalStorage } from "../../lib/hooks";
+import { useLocalStorage, useOnlineStatus } from "../../lib/hooks";
 import { useToast } from "../../lib/toast";
+import { youTubeId } from "../../lib/youtube";
 import { Button, Input } from "../ui";
 import { Segmented } from "../ui/Menu";
 import RecordingPlayer, { SemitoneStepper } from "./RecordingPlayer";
+import YouTubePractice from "./YouTubePractice";
 
 const KEY_STEPS = Array.from({ length: 12 }, (_, i) => i);
 const UNTUNED = { key: null, match: false, shift: 0 };
@@ -27,6 +29,11 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
   const [savingLink, setSavingLink] = useState(false);
 
   const [track, setTrack] = useState(null); // { blob, name }
+  const [checked, setChecked] = useState(false); // looked for saved audio yet?
+  const [watching, setWatching] = useState(false); // the video, when there is audio too
+  const online = useOnlineStatus();
+  const videoId = online ? youTubeId(link) : null;
+  const showVideo = !!videoId && checked && (watching || !track);
   // Key of the recording (heard, or corrected by hand), and whether to match the
   // chart or move by a fixed amount. Kept with the audio, on this device.
   const [tune, setTune] = useLocalStorage(`cv-practice-key-${songId}`, UNTUNED);
@@ -43,7 +50,8 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
     let alive = true;
     loadPracticeAudio(songId)
       .then((saved) => alive && saved && setTrack({ blob: saved.blob, name: saved.name }))
-      .catch(() => {}); // storage blocked: the picker still works
+      .catch(() => {}) // storage blocked: the picker still works
+      .finally(() => alive && setChecked(true));
     return () => {
       alive = false;
     };
@@ -74,6 +82,7 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
     if (!file) return;
     setTune((t) => ({ ...t, key: null }));
     setTrack({ blob: file, name: file.name });
+    setWatching(false);
     try {
       await savePracticeAudio(songId, file);
     } catch {
@@ -196,7 +205,22 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
         )}
       </div>
 
-      {track && (
+      {track && videoId && (
+        <Segmented
+          label='Practise with'
+          options={[
+            { id: "audio", label: "Audio" },
+            { id: "video", label: "Video" },
+          ]}
+          value={showVideo ? "video" : "audio"}
+          onChange={(v) => {
+            if (player.playing) player.toggle();
+            setWatching(v === "video");
+          }}
+        />
+      )}
+      {showVideo && <YouTubePractice videoId={videoId} link={link} />}
+      {track && !showVideo && (
         <RecordingPlayer player={player} loops={loops} onLoopsChange={setLoops}>
           <div className='flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-[var(--color-ink-soft)]'>
             {songKey && (
