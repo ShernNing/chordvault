@@ -34,23 +34,76 @@ export const clockText = (sec, decimals = 0) => {
   return `${Math.floor(sec / 60)}:${rest.toFixed(decimals).padStart(decimals ? 3 + decimals : 2, '0')}`
 }
 
-// ── Audio file per song, in IndexedDB on this device only (never uploaded) ──
-const STORE = 'audio'
-function withStore(mode, fn) {
+// ── Recordings, in IndexedDB on this device only (never uploaded) ──
+// `audio`: one file per song. `recent`: what was opened on the Transpose page.
+export function upgradeStores(db) {
+  if (!db.objectStoreNames.contains('audio')) db.createObjectStore('audio')
+  if (!db.objectStoreNames.contains('recent')) db.createObjectStore('recent', { keyPath: 'id' })
+}
+
+function withStore(name, mode, fn) {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open('chordvault-practice', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore(STORE)
+    const open = indexedDB.open('chordvault-practice', 2)
+    open.onupgradeneeded = () => upgradeStores(open.result)
     open.onerror = () => reject(open.error)
     open.onsuccess = () => {
       const db = open.result
-      const tx = db.transaction(STORE, mode)
-      const req = fn(tx.objectStore(STORE))
+      const tx = db.transaction(name, mode)
+      const req = fn(tx.objectStore(name))
       tx.oncomplete = () => { db.close(); resolve(req.result) }
       tx.onabort = tx.onerror = () => { db.close(); reject(tx.error) }
     }
   })
 }
-export const loadPracticeAudio = (songId) => withStore('readonly', (s) => s.get(songId))
+export const loadPracticeAudio = (songId) => withStore('audio', 'readonly', (s) => s.get(songId))
 export const savePracticeAudio = (songId, file) =>
-  withStore('readwrite', (s) => s.put({ blob: file, name: file.name }, songId))
-export const removePracticeAudio = (songId) => withStore('readwrite', (s) => s.delete(songId))
+  withStore('audio', 'readwrite', (s) => s.put({ blob: file, name: file.name }, songId))
+export const removePracticeAudio = (songId) => withStore('audio', 'readwrite', (s) => s.delete(songId))
+
+/**
+ * Save a recording as a song's audio, asking first if it already has one.
+ * `confirm` gets what is there now. False when they said no.
+ */
+export async function keepAudio(
+  songId,
+  file,
+  { load = loadPracticeAudio, save = savePracticeAudio, confirm },
+) {
+  const existing = await load(songId)
+  if (existing && !(await confirm(existing))) return false
+  await save(songId, file)
+  return true
+}
+
+const newestFirst = (items) => [...items].sort((a, b) => b.at - a.at)
+
+/** Ids to delete so that only the newest `limit` are kept. */
+export const trimRecent = (items, limit = 10) => newestFirst(items).slice(limit).map((r) => r.id)
+
+/** Recordings opened lately, newest first: { id, name, blob, key, semitones, at }. */
+export const loadRecent = async () =>
+  newestFirst(await withStore('recent', 'readonly', (s) => s.getAll()))
+export const removeRecent = (id) => withStore('recent', 'readwrite', (s) => s.delete(id))
+
+const recentStore = {
+  list: loadRecent,
+  put: (item) => withStore('recent', 'readwrite', (s) => s.put(item)),
+  remove: removeRecent,
+}
+
+/** Keep a recording, dropping the oldest ones past the limit or when the device is full. */
+export async function saveRecent(item, store = recentStore) {
+  const others = newestFirst(await store.list()).filter((r) => r.id !== item.id)
+  for (const id of trimRecent([item, ...others])) await store.remove(id)
+  const spare = others.slice(0, 9)
+  for (;;) {
+    try {
+      await store.put(item)
+      return
+    } catch (e) {
+      const oldest = spare.pop()
+      if (e?.name !== 'QuotaExceededError' || !oldest) throw e
+      await store.remove(oldest.id)
+    }
+  }
+}
