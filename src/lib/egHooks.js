@@ -4,9 +4,10 @@ import { createResource, onCacheReset } from './cache'
 import { egPartOps, setlistPlayerOps, isMissingSchema, PartConflictError } from './egOps'
 import { activeParts, chartLeads, legacyPart, nextPartName, nextPosition, partSemitones, LEGACY_PART_ID } from './egParts'
 import { displayEntry } from './egLicks'
-import { updateSongRecord, patchSongBpm } from './hooks'
+import { updateSongRecord, patchSongFields } from './hooks'
 import { supabaseSongOps } from './supabaseOps'
 import { getSongBpm } from './songDuration'
+import { getSongMeter, saveLocalMeter } from './meter'
 
 // ─── Parts ──────────────────────────────────────────────────────────────────
 // One cached resource per song, mirrored to localStorage so parts still open on
@@ -214,8 +215,8 @@ export function useSongBpm(song, canEdit, onError) {
     if (!p) return
     pending.current = null
     clearTimeout(p.timer)
-    supabaseSongOps.setBpm(p.songId, p.bpm)
-      .then(() => patchSongBpm(p.songId, p.bpm))
+    supabaseSongOps.setTiming(p.songId, { bpm: p.bpm })
+      .then(() => patchSongFields(p.songId, { bpm: p.bpm }))
       .catch((e) => {
         console.warn('Band tempo not saved:', e)
         onErrorRef.current?.(e)
@@ -245,4 +246,29 @@ export function useSongBpm(song, canEdit, onError) {
   }, [songId, canEdit, shared, flush])
 
   return [bpm, setBpm]
+}
+
+/** Time signature for a song. Same rules as useSongBpm: the band's wins, editors save it for everyone. */
+export function useSongMeter(song, canEdit, onError) {
+  const songId = song?.id
+  const saved = song?.meter ?? null
+  const [meter, setMeterState] = useState(() => getSongMeter(song))
+  const songRef = useRef(song)
+  songRef.current = song
+  useEffect(() => { setMeterState(getSongMeter(songRef.current)) }, [songId, saved])
+
+  const setMeter = useCallback((next) => {
+    setMeterState(next)
+    if (!songId) return
+    saveLocalMeter(songId, next)
+    if (!canEdit || !('meter' in songRef.current)) return
+    supabaseSongOps.setTiming(songId, { meter: next })
+      .then(() => patchSongFields(songId, { meter: next }))
+      .catch((e) => {
+        console.warn('Time signature not saved:', e)
+        onError?.(e)
+      })
+  }, [songId, canEdit, onError])
+
+  return [meter, setMeter]
 }

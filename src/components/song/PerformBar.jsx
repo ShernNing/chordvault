@@ -12,12 +12,15 @@ import {
 } from "lucide-react";
 import { tapsToBpm } from "../../lib/metronome";
 import { useMetronome } from "../../lib/useMetronome";
-import { createScrollAccumulator } from "../../lib/autoScroll";
+import { createPager, createScrollAccumulator } from "../../lib/autoScroll";
+import { DEFAULT_METER, beatsIn } from "../../lib/meter";
+import { useKeyboardControls } from "../../lib/hooks";
 import { useWakeLock } from "../../lib/wakeLock";
 import { usePerformSurface } from "../../lib/stageChrome";
 import { estimateSongSeconds, formatDuration } from "../../lib/songDuration";
 import { Button, Tooltip } from "../ui";
 import BeatIndicator from "./BeatIndicator";
+import MeterSelect from "./MeterSelect";
 
 // Hands-free auto-scroll: scroll the window at `speed` px/sec while active.
 // Sub-pixel steps are accumulated (see lib/autoScroll) so slow speeds still move.
@@ -62,7 +65,8 @@ function useAutoScroll(speed) {
  * Props:
  *   bpm          number      , current tempo (stored by parent)
  *   onBpmChange  (bpm)=>void  , persist tempo
- *   beatsPerBar  number       , accent every N beats (default 4)
+ *   meter        string       , time signature, e.g. "6/8"
+ *   onMeterChange (meter)=>void
  *   song         object       , for BPM-synced scroll (structure → duration)
  *   onToggleEg   ()=>void     , show/hide the electric guitar part (egOpen)
  *   onClose      ()=>void     , hide the bar
@@ -70,12 +74,14 @@ function useAutoScroll(speed) {
 export default function PerformBar({
   bpm = 100,
   onBpmChange,
-  beatsPerBar = 4,
+  meter = DEFAULT_METER,
+  onMeterChange,
   song = null,
   egOpen = false,
   onToggleEg,
   onClose,
 }) {
+  const beatsPerBar = beatsIn(meter);
   const [manualSpeed, setManualSpeed] = useState(30); // px/s, slider value
   const [bpmSync, setBpmSync] = useState(false);
   const [bpmSpeed, setBpmSpeed] = useState(30); // px/s derived from tempo+length
@@ -102,6 +108,33 @@ export default function PerformBar({
     if (bpmSync) recomputeBpmSpeed(); // height may have changed since mount
     setScrolling((s) => !s);
   };
+
+  // Foot pedal: page through the chart. Not while a dialog is open over it.
+  const [pager] = useState(createPager);
+  useEffect(() => {
+    window.addEventListener("wheel", pager.reset, { passive: true });
+    window.addEventListener("touchmove", pager.reset, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", pager.reset);
+      window.removeEventListener("touchmove", pager.reset);
+    };
+  }, [pager]);
+  const page = (dir) => {
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    const top = pager.press({
+      top: window.scrollY,
+      now: performance.now(),
+      view: window.innerHeight,
+      end: document.documentElement.scrollHeight,
+      dir,
+    });
+    if (top == null) return;
+    const jump =
+      scrolling || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (jump) pager.reset(); // already there
+    window.scrollTo({ top, behavior: jump ? "auto" : "smooth" });
+  };
+  useKeyboardControls({ onNext: () => page(1), onPrev: () => page(-1) });
 
   const tapsRef = useRef([]);
   const {
@@ -217,7 +250,7 @@ export default function PerformBar({
         <div className='w-px h-6 bg-[var(--color-border)]' />
 
         {/* Metronome */}
-        <div className='flex items-center gap-2'>
+        <div className='flex flex-wrap items-center justify-center gap-2'>
           <Tooltip content={metroOn ? "Stop metronome" : "Start metronome"}>
             <Button
               variant={metroOn ? "primary" : "secondary"}
@@ -267,6 +300,7 @@ export default function PerformBar({
           >
             Tap
           </Button>
+          {onMeterChange && <MeterSelect value={meter} onChange={onMeterChange} />}
 
           {/* beat indicator — owns its own beat state */}
           <BeatIndicator

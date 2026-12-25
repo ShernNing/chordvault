@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { useParams, Link } from "react-router-dom";
@@ -23,6 +23,7 @@ import {
   Share2,
   Link2,
   Guitar,
+  ListOrdered,
 } from "lucide-react";
 import {
   DndContext,
@@ -60,6 +61,9 @@ import { packPages } from "../lib/pdfPacking";
 import { measureSetlistItems } from "../lib/printMeasure";
 import { numberSlots } from "../lib/setlistSegments";
 import { Menu, MenuGroup, MenuItem } from "../components/ui/Menu";
+import ArrangementEditor from "../components/song/ArrangementEditor";
+import { arrangeSlot, packPlan, planText, unpackPlan } from "../lib/arrangement";
+import { isMissingSchema } from "../lib/egOps";
 import SetlistFullEditor from "../components/setlist/SetlistFullEditor";
 import SetlistPerformer from "../components/setlist/SetlistPerformer";
 import SetlistEgPanel from "../components/setlist/SetlistEgPanel";
@@ -103,6 +107,7 @@ export default function SetlistView() {
   const [egPanelOpen, setEgPanelOpen] = useState(false);
   const [durations, setDurations] = useState({});
   const [sharing, setSharing] = useState(false);
+  const [arrangingId, setArrangingId] = useState(null); // slot whose order is being edited
   const [shareLink, setShareLink] = useState("");
   const [selected, setSelected] = useState(() => new Set()); // multi-select slot ids
   const [activeId, setActiveId] = useState(null); // slot currently being dragged
@@ -123,14 +128,20 @@ export default function SetlistView() {
     }),
   );
 
+  // Everything below (stage, exports, sharing, lengths) sees each song in this
+  // setlist's own running order.
+  const slots = useMemo(
+    () => (setlist?.songs || []).map(arrangeSlot),
+    [setlist?.songs],
+  );
+
   // Seed per-song duration estimates (localStorage) so the setlist total reacts live.
   useEffect(() => {
-    const songs = setlist?.songs || [];
     const next = {};
-    for (const s of songs)
+    for (const s of slots)
       if (s.song) next[s.song_id] = getSongSeconds(s.song_id, s.song);
     setDurations(next);
-  }, [setlist?.songs]);
+  }, [slots]);
 
   // Drop selection entries for slots that no longer exist (e.g. removed songs).
   useEffect(() => {
@@ -152,7 +163,6 @@ export default function SetlistView() {
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (!setlist) return <ErrorState message='Setlist not found' />;
 
-  const slots = setlist.songs || [];
   const slotIds = slots.map((s) => s.id);
   // Per-segment song numbers (restart at 1 after each divider) for the list.
   const segmentNumbers = new Map();
@@ -232,6 +242,23 @@ export default function SetlistView() {
     guarded(() => removeSong(slotId), "Couldn't remove");
   const handleUpdateSlot = (slotId, updates) =>
     guarded(() => updateSlot(slotId, updates), "Couldn't save change");
+
+  const arranging = slots.find((s) => s.id === arrangingId && s.fullSong);
+  const handleArrange = async (_content, plan) => {
+    try {
+      await updateSlot(arranging.id, {
+        arrangement: packPlan(arranging.fullSong.parsed_content, plan),
+      });
+      setArrangingId(null);
+      toast.success("Order saved for this setlist");
+    } catch (e) {
+      toast.error(
+        isMissingSchema(e)
+          ? "Arranging a setlist needs a database update: run 20261227000000_meter_and_setlist_arrangement.sql in Supabase."
+          : `Couldn't save the order: ${e?.message || e}`,
+      );
+    }
+  };
 
   // In-flight guard: a double click must not insert the same song twice.
   const handleAddSong = async (song) => {
@@ -653,6 +680,7 @@ export default function SetlistView() {
                             handleDurationChange(slot.song_id, s)
                           }
                           onRemove={() => handleRemoveSlot(slot.id)}
+                          onArrange={() => setArrangingId(slot.id)}
                           onUpdateSlot={(updates) =>
                             handleUpdateSlot(slot.id, updates)
                           }
@@ -736,6 +764,20 @@ export default function SetlistView() {
           </div>
         )}
       </div>
+
+      {arranging && (
+        <ArrangementEditor
+          key={arranging.id}
+          forSetlist
+          song={arranging.fullSong}
+          initialPlan={unpackPlan(
+            arranging.fullSong.parsed_content,
+            arranging.arrangement,
+          )}
+          onApply={handleArrange}
+          onClose={() => setArrangingId(null)}
+        />
+      )}
 
       {previewOpen && (
         <SetlistFullEditor
@@ -879,8 +921,10 @@ function SortableSlot({
   groupCount = 0,
   onDurationChange,
   onRemove,
+  onArrange,
   onUpdateSlot,
 }) {
+  const order = planText(slot);
   const {
     attributes,
     listeners,
@@ -1116,12 +1160,21 @@ function SortableSlot({
             </div>
           </div>
 
+          {slot.song && (
+            <Button variant='secondary' size='xs' onClick={onArrange}>
+              <ListOrdered size={11} /> Arrange
+            </Button>
+          )}
+
           {capoHint && (
             <span className='text-[9px] text-[var(--color-ink-muted)] font-mono hidden sm:inline'>
               {capoHint}
             </span>
           )}
         </div>
+        {order && (
+          <p className='text-xs text-[var(--color-ink-soft)] mt-1.5 break-words'>{order}</p>
+        )}
       </div>
     </div>
   );

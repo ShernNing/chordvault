@@ -241,14 +241,14 @@ function afterSongUpdated(song) {
   }
 }
 
-/** Reflect a saved band tempo in every cached copy of the song, without a refetch. */
-export function patchSongBpm(id, bpm) {
-  _songResources.get(id)?.mutate(s => ({ ...s, bpm }))
-  songsResource.patchItem(id, { bpm })
+/** Reflect saved fields (tempo, time signature) in every cached copy of the song, without a refetch. */
+export function patchSongFields(id, fields) {
+  _songResources.get(id)?.mutate(s => ({ ...s, ...fields }))
+  songsResource.patchItem(id, fields)
   for (const r of setlistsEmbedding(id)) {
     r.mutate(sl => ({
       ...sl,
-      songs: sl.songs.map(s => (s.song_id === id && s.song ? { ...s, song: { ...s.song, bpm } } : s)),
+      songs: sl.songs.map(s => (s.song_id === id && s.song ? { ...s, song: { ...s.song, ...fields } } : s)),
     }))
   }
 }
@@ -610,20 +610,22 @@ export function useKeyboardControls({ onNext, onPrev, onToggle, enabled = true }
     const handler = (e) => {
       const el = e.target
       if (isTypingTarget(el)) return
+      // A held pedal repeats its key; one press is one page.
+      const press = (fn) => { e.preventDefault(); if (!e.repeat) fn() }
       switch (e.key) {
         case 'ArrowRight':
         case 'ArrowDown':
         case 'PageDown':
-          if (onNext) { e.preventDefault(); onNext() }
+          if (onNext) press(onNext)
           break
         case 'ArrowLeft':
         case 'ArrowUp':
         case 'PageUp':
-          if (onPrev) { e.preventDefault(); onPrev() }
+          if (onPrev) press(onPrev)
           break
         case ' ':
         case 'Spacebar':
-          if (onToggle) { e.preventDefault(); onToggle() }
+          if (onToggle) press(onToggle)
           break
         default:
       }

@@ -21,10 +21,12 @@ import {
 import { supabaseSongOps } from "../../lib/supabaseOps";
 import { tapsToBpm } from "../../lib/metronome";
 import { useMetronome } from "../../lib/useMetronome";
-import { createScrollAccumulator } from "../../lib/autoScroll";
+import { createPager, createScrollAccumulator } from "../../lib/autoScroll";
 import { useWakeLock } from "../../lib/wakeLock";
 import { usePerformSurface } from "../../lib/stageChrome";
+import { beatsIn } from "../../lib/meter";
 import BeatIndicator from "../song/BeatIndicator";
+import MeterSelect from "../song/MeterSelect";
 import {
   useKeyboardControls,
   useDisplaySettings,
@@ -37,7 +39,7 @@ import EgStagePanel from "../song/EgStagePanel";
 import { usePlayStyle } from "../../lib/usePlayStyle";
 import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
-import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm } from "../../lib/egHooks";
+import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm, useSongMeter } from "../../lib/egHooks";
 import { Button, Tooltip, Badge } from "../ui";
 
 function slotDisplay(slot) {
@@ -56,7 +58,8 @@ function slotDisplay(slot) {
 
 /**
  * SetlistPerformer, full-screen, hands-free performance flow for a whole setlist.
- * Chains songs with prev/next (buttons, arrow keys, or a Bluetooth page pedal),
+ * Prev/next buttons change song; arrow keys or a Bluetooth page pedal scroll the
+ * chart first and change song at its end,
  * carries each slot's key + capo, auto-scrolls, and has a built-in metronome.
  */
 export default function SetlistPerformer({ setlist, slots, onClose }) {
@@ -66,6 +69,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
   const [nashville, setNashville] = useState(false);
 
   const scrollRef = useRef(null);
+  const chartRef = useRef(null);
   const [scrolling, setScrolling] = useState(false);
   const [manualSpeed, setManualSpeed] = useState(28);
   const [bpmSync, setBpmSync] = useState(false);
@@ -109,7 +113,8 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
 
   // Metronome
   const tapsRef = useRef([]);
-  const beatsPerBar = 4;
+  const [meter, setMeter] = useSongMeter(song, canEditSong(song));
+  const beatsPerBar = beatsIn(meter);
   // Band tempo when set; edits persist (see useSongBpm).
   const [bpm, setBpm] = useSongBpm(song, canEditSong(song));
   const {
@@ -149,9 +154,39 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
     setScrolling((s) => !s);
   }, [bpmSync, recomputeBpmSpeed]);
 
+  // Foot pedal: page through the chart, and change song only from its end (or,
+  // going back, from its top, landing on the end of the song before).
+  const [pager] = useState(createPager);
+  const landAtEndRef = useRef(false);
+  const chartEnd = () => {
+    const el = scrollRef.current;
+    const bottom = chartRef.current?.getBoundingClientRect().bottom ?? 0;
+    return bottom - el.getBoundingClientRect().top + el.scrollTop + 24;
+  };
+  const page = (dir) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const top = pager.press({
+      top: el.scrollTop,
+      now: performance.now(),
+      view: el.clientHeight,
+      end: chartEnd(),
+      dir,
+    });
+    if (top == null) {
+      landAtEndRef.current = dir < 0 && index > 0;
+      goTo(index + dir);
+      return;
+    }
+    const jump =
+      scrolling || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (jump) pager.reset(); // already there
+    el.scrollTo({ top, behavior: jump ? "auto" : "smooth" });
+  };
+
   useKeyboardControls({
-    onNext,
-    onPrev,
+    onNext: () => page(1),
+    onPrev: () => page(-1),
     onToggle: toggleScroll,
     enabled: true,
   });
@@ -171,10 +206,13 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
   useEffect(() => {
     if (!songId) return;
     tapsRef.current = [];
-    scrollRef.current?.scrollTo({ top: 0 });
+    pager.reset();
+    const el = scrollRef.current;
+    el?.scrollTo({ top: landAtEndRef.current ? Math.max(0, chartEnd() - el.clientHeight) : 0 });
+    landAtEndRef.current = false;
     setScrolling(false);
     supabaseSongOps.markPlayed(songId).catch(() => {});
-  }, [index, songId]);
+  }, [index, songId, pager]);
 
   // Auto-scroll the content container.
   useEffect(() => {
@@ -341,8 +379,9 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
 
       {/* ── Scrollable chart ────────────────────────────────────── */}
       <div className='flex-1 min-h-0 flex flex-col md:flex-row'>
-      <div ref={scrollRef} className='flex-1 min-h-0 overflow-y-auto px-5 py-6 safe-x'>
+      <div ref={scrollRef} onWheel={pager.reset} onTouchMove={pager.reset} className='flex-1 min-h-0 overflow-y-auto px-5 py-6 safe-x'>
         <div className='max-w-3xl mx-auto'>
+          <div ref={chartRef}>
           <SongRenderer
             key={song.id}
             parsedContent={song.parsed_content}
@@ -353,6 +392,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
             sectionNotes={sectionNotes}
             sectionLeads={play.leads ? leads : null}
           />
+          </div>
           {/* tail space so the last lines can scroll up into view */}
           <div className='h-[40vh]' />
         </div>
@@ -394,7 +434,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
         </Button>
 
         {/* Center cluster: scroll + metronome */}
-        <div className='flex items-center gap-3 sm:gap-4 overflow-x-auto'>
+        <div className='flex items-center gap-3 sm:gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'>
           <div className='flex items-center gap-1.5 shrink-0'>
             <Tooltip
               content={
@@ -501,6 +541,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
             >
               Tap
             </Button>
+            <MeterSelect value={meter} onChange={setMeter} />
             {/* Owns its own beat state so the chart doesn't re-render per beat. */}
             <BeatIndicator
               subscribe={subscribeBeat}

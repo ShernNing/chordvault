@@ -7,10 +7,14 @@
 // (worshipartistry.com, 3 keys to playing ambient guitar); fade before the chord
 // changes and leave silence between swells (theworshipmusician.com, pads and
 // swells); delay, reverb and pedal order (sandymusiclab.com, ambient worship
-// sound). Pre-chorus and bridge advice is our own arranging sense.
+// sound). Pre-chorus and bridge advice, and the 6/8 delay, are our own arranging
+// sense.
 import { DEFAULT_STYLE, sectionKind } from './voicings/worship'
 import { pitchClassIndex } from './voicings/transpose'
 import { transposeKey } from './transposition'
+import { DEFAULT_METER } from './meter'
+
+const delayText = (d) => `${d.name}${d.ms ? `, ${d.ms} ms` : ''}`
 
 const GUIDE = {
   ambient: {
@@ -22,7 +26,7 @@ const GUIDE = {
     ],
     setup: (d) => [
       ['Volume', 'Pedal before delay and reverb, so the tail carries on when you fade'],
-      ['Delay', `Dotted eighth${d ? `, ${d.dottedEighth} ms` : ''}. 3 to 5 repeats, a little under half wet`],
+      ['Delay', `${delayText(d)}. 3 to 5 repeats, a little under half wet`],
       ['Reverb', 'Long, 4 to 7 seconds. About half wet alone, a third with the full band'],
       ['Drive', 'Barely past clean, or off'],
     ],
@@ -44,7 +48,7 @@ const GUIDE = {
       'Play straight eighths and let the delay fill in the gaps.',
     ],
     setup: (d) => [
-      ['Delay', `Dotted eighth${d ? `, ${d.dottedEighth} ms` : ''}. 3 or 4 repeats, quieter than the note you pick`],
+      ['Delay', `${delayText(d)}. 3 or 4 repeats, quieter than the note you pick`],
       ['Reverb', 'Medium, lower than the delay'],
       ['Drive', 'Light. Add a little for choruses'],
     ],
@@ -105,11 +109,15 @@ const GUIDE = {
 }
 const guideFor = (id) => GUIDE[id] || GUIDE[DEFAULT_STYLE]
 
-/** Delay settings for a tempo: dotted eighth is the usual worship repeat. */
-export function delayTimes(bpm) {
+/**
+ * Delay repeat for a tempo: { name, ms }, ms null without a usable tempo. Dotted
+ * eighth is the usual worship repeat. In 6/8 that splits each group of three in
+ * two and fights the feel, so repeat on the eighth, which is what the bpm counts.
+ */
+export function delayTime(bpm, meter = DEFAULT_METER) {
   const n = Number(bpm)
-  if (!(n >= 30 && n <= 300)) return null
-  return { dottedEighth: Math.round(45000 / n), quarter: Math.round(60000 / n) }
+  const [name, beats] = meter === '6/8' ? ['Eighth note', 1] : ['Dotted eighth', 0.75]
+  return { name, ms: n >= 30 && n <= 300 ? Math.round((60000 * beats) / n) : null }
 }
 
 /** What to do in one kind of section: { tags, text }. */
@@ -143,7 +151,7 @@ export function chartNotes(parsedContent, styleId) {
 }
 
 /** { touch: [text], setup: [[what, setting]], under } for the guide panel. */
-export function styleGuide(styleId, { bpm = null, key = null } = {}) {
+export function styleGuide(styleId, { bpm = null, key = null, meter = DEFAULT_METER } = {}) {
   const g = guideFor(styleId)
   let under = null
   if (styleId === 'ambient' && pitchClassIndex(key) != null) {
@@ -152,5 +160,5 @@ export function styleGuide(styleId, { bpm = null, key = null } = {}) {
     // whatever the keys or the leader do.
     under = `Under a prayer or reading, swell only ${root} and ${transposeKey(root, 7)}. They sit under most chords in the key.`
   }
-  return { touch: g.touch, setup: g.setup(delayTimes(bpm)), under }
+  return { touch: g.touch, setup: g.setup(delayTime(bpm, meter)), under }
 }

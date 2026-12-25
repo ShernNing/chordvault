@@ -46,6 +46,7 @@ import { SUGGEST_PLANS, suggestPart } from "../../lib/egSuggest";
 import { useEgParts } from "../../lib/egHooks";
 import { usePlayStyle } from "../../lib/usePlayStyle";
 import { useLocalStorage } from "../../lib/hooks";
+import { getSongMeter } from "../../lib/meter";
 import { useAuth } from "../../lib/AuthContext";
 import { useToast } from "../../lib/toast";
 import { Button, Input } from "../ui";
@@ -197,7 +198,7 @@ export default function ElectricGuitarNotesPanel({
 
   const addSuggested = (plan) => {
     const built = plan.roles.map((role) =>
-      suggestPart(song.parsed_content, role, { key: storedSongKey, bpm: song.bpm }),
+      suggestPart(song.parsed_content, role, { key: storedSongKey, bpm: song.bpm, meter: getSongMeter(song) }),
     );
     if (!built.some((p) => p.entries.length)) {
       toast.error("No chords in this song to build a part from");

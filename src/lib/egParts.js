@@ -9,7 +9,7 @@ const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
 
 /** "[Verse 1]" (how songs store headers) → "Verse 1" (how parts label sections). */
 export const sectionName = (text) => String(text || '').replace(/^\s*\[|\]\s*$|:\s*$/g, '').trim()
-const sectionKey = (text) => norm(sectionName(text).replace(/-/g, ' '))
+export const sectionKey = (text) => norm(sectionName(text).replace(/-/g, ' '))
 
 // Old entries could lack an id; edits match by id, so give them a stable one.
 const withIds = (list, prefix) =>

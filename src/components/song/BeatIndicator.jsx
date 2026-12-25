@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { beatStress } from "../../lib/meter";
 
 // Beat dots for the metronome. Owns the beat state itself (fed through a
 // useBeatChannel() subscription) so a beat never re-renders the chart.
@@ -19,7 +20,7 @@ export default function BeatIndicator({
           key={i}
           className={`w-2 h-2 rounded-full transition-colors ${
             active && beat === i
-              ? i === 0
+              ? beatStress(i, beatsPerBar)
                 ? "bg-[var(--color-accent)]"
                 : "bg-[var(--color-ink)]"
               : "bg-[var(--color-border)]"

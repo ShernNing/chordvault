@@ -2,6 +2,8 @@
 // re-assemble them in a chosen order with repeats — without hand-editing text.
 // Pure (no React) so it unit-tests and is reused by the panel + any export.
 
+import { sectionKey, sectionName } from './egParts'
+
 /**
  * Split parsed_content into sections. A section starts at each section_header;
  * any lines before the first header become a leading (unlabeled) section.
@@ -56,4 +58,74 @@ export function applyArrangement(parsedContent, plan) {
     }
   }
   return out.length ? out : parsedContent
+}
+
+// ── Per-setlist arrangements ────────────────────────────────────────────────
+// A setlist slot keeps a plan, not a copy of the chart: [{ section, nth, repeat }],
+// where nth tells apart sections that share a name. Lyric and key edits to the
+// song therefore still reach the setlist, and the song itself is never touched.
+
+const withNth = (parsedContent) => {
+  const count = new Map()
+  return splitSections(parsedContent).map((s) => {
+    const key = sectionKey(s.label)
+    const nth = count.get(key) || 0
+    count.set(key, nth + 1)
+    return { ...s, key, nth }
+  })
+}
+
+const reps = (step) => Math.max(1, Math.floor(step.repeat) || 1)
+
+/** Editor plan → what the slot stores. Null when it is just the song as written. */
+export function packPlan(parsedContent, plan) {
+  const segs = withNth(parsedContent)
+  const asWritten = plan.length === segs.length &&
+    plan.every((step, i) => step.index === segs[i].id && reps(step) === 1)
+  if (asWritten) return null
+  return plan.flatMap((step) => {
+    const seg = segs.find((s) => s.id === step.index)
+    return seg ? [{ section: sectionName(seg.label), nth: seg.nth, repeat: reps(step) }] : []
+  })
+}
+
+/**
+ * Stored plan → editor plan for the song as it is now. Sections the song no
+ * longer has are skipped; null when none are left (or nothing was stored).
+ */
+export function unpackPlan(parsedContent, stored) {
+  if (!Array.isArray(stored) || !stored.length) return null
+  const segs = withNth(parsedContent)
+  const plan = stored.flatMap((step) => {
+    const same = segs.filter((s) => s.key === sectionKey(step?.section))
+    const seg = same[step?.nth] || same[same.length - 1]
+    return seg ? [{ index: seg.id, repeat: reps(step) }] : []
+  })
+  return plan.length ? plan : null
+}
+
+/** A setlist slot with its arrangement applied. `fullSong` keeps the song as written. */
+export function arrangeSlot(slot) {
+  if (!slot?.song) return slot
+  const plan = unpackPlan(slot.song.parsed_content, slot.arrangement)
+  if (!plan) return { ...slot, fullSong: slot.song }
+  return {
+    ...slot,
+    fullSong: slot.song,
+    song: { ...slot.song, parsed_content: applyArrangement(slot.song.parsed_content, plan) },
+  }
+}
+
+/** "Verse 1, Chorus ×2, Bridge", or null when played as written. */
+export function planText(slot) {
+  const content = slot?.fullSong?.parsed_content
+  const plan = unpackPlan(content, slot?.arrangement)
+  if (!plan) return null
+  const segs = splitSections(content)
+  return plan
+    .map(({ index, repeat }) => {
+      const name = sectionName(segs.find((s) => s.id === index).label)
+      return repeat > 1 ? `${name} ×${repeat}` : name
+    })
+    .join(', ')
 }

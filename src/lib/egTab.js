@@ -30,7 +30,7 @@ export function partBlocks(song, part, { semitones = 0, displayKey = null, width
   const line = (style, text) => ({ style, text })
   const header = [
     line('title', `${song.title}${displayKey ? ` (${displayKey})` : ''}`),
-    line('sub', [part.name, song.artist, song.bpm && `${song.bpm} bpm`, part.source === 'suggested' && 'suggested from the chords, not the recorded part']
+    line('sub', [part.name, song.artist, song.bpm && `${song.bpm} bpm`, song.meter, part.source === 'suggested' && 'suggested from the chords, not the recorded part']
       .filter(Boolean).join(' · ')),
   ]
   const blocks = [header]

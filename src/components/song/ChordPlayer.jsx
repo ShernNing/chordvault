@@ -12,6 +12,7 @@ import { Button, Tooltip, Select } from "../ui";
  *   chords   string[]   , ordered chord names to play
  *   sections [{label,start,end}] , optional ranges for section looping
  *   bpm      number     , tempo (shared with the perform bar)
+ *   beatsPerBar number   , from the song's time signature; a chord lasts one bar
  *   raised   boolean    , lift above the perform bar when both are open
  *                          (stacks on the bar's measured height, which the
  *                          PerformBar publishes as --perform-bar-h)
@@ -21,13 +22,14 @@ export default function ChordPlayer({
   chords = [],
   sections = [],
   bpm = 100,
+  beatsPerBar = 4,
   raised = false,
   onClose,
 }) {
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(-1);
   const [count, setCount] = useState(0); // count-in ticks remaining (0 = not counting)
-  const [beatsPerChord, setBeatsPerChord] = useState(4);
+  const [beatsPerChord, setBeatsPerChord] = useState(beatsPerBar);
   const [loop, setLoop] = useState(false);
   const [countIn, setCountIn] = useState(false);
   const [sectionIdx, setSectionIdx] = useState(-1); // -1 = whole song
@@ -48,7 +50,8 @@ export default function ChordPlayer({
   useEffect(() => {
     if (playing) stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restart is intentional only on progression/tempo change
-  }, [chords, bpm, beatsPerChord, sectionIdx]);
+  }, [chords, bpm, beatsPerBar, beatsPerChord, sectionIdx]);
+  useEffect(() => setBeatsPerChord(beatsPerBar), [beatsPerBar]);
 
   const start = () => {
     if (!chords.length) return;
@@ -57,8 +60,8 @@ export default function ChordPlayer({
       chords,
       bpm,
       beatsPerChord,
-      beatsPerBar: 4,
-      countInBeats: countIn ? 4 : 0,
+      beatsPerBar,
+      countInBeats: countIn ? beatsPerBar : 0,
       startIndex: sec ? sec.start : 0,
       endIndex: sec ? sec.end : null,
       onStep: (i) => {
@@ -152,7 +155,7 @@ export default function ChordPlayer({
             className='h-7 w-14 text-xs py-0'
             aria-label='Beats per chord'
           >
-            {[1, 2, 4, 8].map((n) => (
+            {[1, 2, 3, 4, 6, 8].map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>

@@ -24,7 +24,7 @@ export function useMetronome({ bpm, beatsPerBar = 4 }) {
   }, [bpm])
 
   useEffect(() => {
-    if (metroRef.current) metroRef.current.beatsPerBar = beatsPerBar
+    metroRef.current?.setBeatsPerBar(beatsPerBar)
   }, [beatsPerBar])
 
   useEffect(() => {

@@ -53,7 +53,7 @@ import {
 } from "../lib/ingestion";
 import { cycleNashville } from "../lib/nashville";
 import { shiftEntry } from "../lib/egLicks";
-import { useChartLeads, useEgParts, useSongBpm } from "../lib/egHooks";
+import { useChartLeads, useEgParts, useSongBpm, useSongMeter } from "../lib/egHooks";
 import { usePlayStyle } from "../lib/usePlayStyle";
 import { chartNotes } from "../lib/playStyles";
 import { shiftStore } from "../lib/voicings/inlineVoicings";
@@ -88,6 +88,7 @@ import ElectricGuitarNotesPanel from "../components/song/ElectricGuitarNotesPane
 import EgStagePanel from "../components/song/EgStagePanel";
 import PlayStyleGuide from "../components/song/PlayStyleGuide";
 import PracticePanel from "../components/song/PracticePanel";
+import { beatsIn } from "../lib/meter";
 import ArrangementEditor from "../components/song/ArrangementEditor";
 
 export default function SongView() {
@@ -125,6 +126,9 @@ export default function SongView() {
   );
   const [bpm, setBpm] = useSongBpm(song, canEdit, (e) =>
     toast.error(`Tempo not shared: ${e?.message || e}`),
+  );
+  const [meter, setMeter] = useSongMeter(song, canEdit, (e) =>
+    toast.error(`Time signature not shared: ${e?.message || e}`),
   );
   const eg = useEgParts(song);
   const soundingKey = song?.original_key
@@ -847,6 +851,8 @@ export default function SongView() {
         <PerformBar
           bpm={bpm}
           onBpmChange={setBpm}
+          meter={meter}
+          onMeterChange={setMeter}
           song={song}
           egOpen={stageEg}
           onToggleEg={() => setStageEg((v) => !v)}
@@ -874,6 +880,7 @@ export default function SongView() {
           chords={songChords}
           sections={songSections}
           bpm={bpm}
+          beatsPerBar={beatsIn(meter)}
           raised={showPerform}
           onClose={() => setShowChordPlayer(false)}
         />

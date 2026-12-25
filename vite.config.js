@@ -15,7 +15,8 @@ export default defineConfig({
         theme_color: "#111111",
         background_color: "#ffffff",
         display: "standalone",
-        orientation: "portrait",
+        // Music stands hold tablets either way up.
+        orientation: "any",
         scope: "/",
         start_url: "/",
         icons: [

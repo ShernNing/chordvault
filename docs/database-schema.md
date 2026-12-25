@@ -28,6 +28,7 @@ helpers, songs policies) → every file in `supabase/migrations/` in order.
 | electric_guitar_notes | jsonb | `'[]'`; superseded by `song_eg_parts`, kept as a backup, never drop |
 | eg_shift | int | semitones "Save key" has moved the song (migration 20261225000000) |
 | bpm | int | 30–300, null = not set (migration 20261225010000) |
+| meter | text | `4/4`, `3/4` or `6/8`, null = 4/4. bpm counts the bottom number (migration 20261227000000) |
 | reference_url | text | http(s) only (migration 20261225010000) |
 | created_by | uuid → auth.users | `auth.uid()` |
 | embedding | vector(384) | (migration 20260629) |
@@ -46,6 +47,7 @@ helpers, songs policies) → every file in `supabase/migrations/` in order.
 | position | integer | `0` |
 | chosen_key | text | |
 | capo | integer | `0` |
+| arrangement | jsonb | running order for this setlist, `[{section, nth, repeat}]`, null = as written (migration 20261227000000) |
 | segment | text | legacy |
 | label | text | divider label |
 | page_break | boolean NOT NULL | `false` |

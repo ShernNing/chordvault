@@ -11,21 +11,27 @@ import {
   ListOrdered,
 } from "lucide-react";
 import { splitSections, defaultPlan, applyArrangement } from "../../lib/arrangement";
+import { sectionName } from "../../lib/egParts";
 import { Button } from "../ui";
 import { useDialogA11y } from "../../lib/useDialogA11y";
 
 /**
- * Non-destructive-feeling arrangement builder. Reorder / repeat the song's
- * detected sections into a new running order, then Apply to rewrite
- * parsed_content. SongView snapshots the previous content so Apply is revertible.
+ * Reorder / repeat / cut the song's sections, then Apply.
+ *
+ * From a setlist (`forSetlist`) the plan is saved with that setlist and the song
+ * is untouched. From the song page, Apply rewrites parsed_content for everyone;
+ * SongView snapshots the previous content so it is revertible.
  *
  * Props:
- *   song       , song object (parsed_content)
- *   onApply    , (newParsedContent) => Promise|void
+ *   song       , song object (parsed_content), as written
+ *   initialPlan, plan to start from (default: as written)
+ *   onApply    , (newParsedContent, plan) => Promise|void
  *   onClose    , () => void
  */
 export default function ArrangementEditor({
   song,
+  initialPlan = null,
+  forSetlist = false,
   onApply,
   onRevert,
   canRevert = false,
@@ -35,10 +41,12 @@ export default function ArrangementEditor({
     () => splitSections(song.parsed_content),
     [song.parsed_content],
   );
-  const [plan, setPlan] = useState(() => defaultPlan(song.parsed_content));
+  const [plan, setPlan] = useState(() => initialPlan || defaultPlan(song.parsed_content));
   const [saving, setSaving] = useState(false);
 
-  const labelOf = (index) => segments[index]?.label ?? `Section ${index + 1}`;
+  const labelOf = (index) =>
+    sectionName(segments.find((s) => s.id === index)?.label) || `Section ${index + 1}`;
+  const cut = segments.filter((s) => !plan.some((step) => step.index === s.id));
   const totalSections = plan.reduce((n, s) => n + Math.max(1, s.repeat || 1), 0);
 
   const move = (i, dir) => {
@@ -67,7 +75,7 @@ export default function ArrangementEditor({
     if (!plan.length || saving) return;
     setSaving(true);
     try {
-      await onApply(applyArrangement(song.parsed_content, plan));
+      await onApply(applyArrangement(song.parsed_content, plan), plan);
     } finally {
       setSaving(false);
     }
@@ -116,6 +124,11 @@ export default function ArrangementEditor({
         ) : (
           <>
             <div className='flex-1 overflow-y-auto p-3 space-y-2'>
+              <p className='text-sm text-[var(--color-ink-soft)] pb-1'>
+                {forSetlist
+                  ? `The order for ${song.title} in this setlist. The song itself stays as it is.`
+                  : "This changes the song for everyone. To change it for one service, open the setlist and press Arrange."}
+              </p>
               {plan.map((step, i) => (
                 <div
                   key={i}
@@ -186,12 +199,18 @@ export default function ArrangementEditor({
                       onClick={() => addSection(s.id)}
                       className='flex items-center gap-1 px-2 h-7 text-xs rounded border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:border-[var(--color-accent)]'
                     >
-                      <Plus size={11} /> {s.label}
+                      <Plus size={11} /> {labelOf(s.id)}
                     </button>
                   ))}
                 </div>
               </div>
             </div>
+
+            {!forSetlist && cut.length > 0 && plan.length > 0 && (
+              <p className='px-3 py-2 text-sm text-red-600 dark:text-red-400 border-t border-[var(--color-border)]' role='status'>
+                Removes {cut.map((s) => labelOf(s.id)).join(", ")} from the song for everyone.
+              </p>
+            )}
 
             <footer className='border-t border-[var(--color-border)] px-3 py-2 shrink-0 flex items-center gap-2'>
               <Button variant='ghost' size='sm' onClick={resetPlan}>
@@ -209,7 +228,7 @@ export default function ArrangementEditor({
                 onClick={apply}
                 disabled={plan.length === 0 || saving}
               >
-                <Check size={13} /> {saving ? "Applying…" : "Apply arrangement"}
+                <Check size={13} /> {saving ? "Saving…" : forSetlist ? "Save for this setlist" : "Change the song"}
               </Button>
             </footer>
           </>

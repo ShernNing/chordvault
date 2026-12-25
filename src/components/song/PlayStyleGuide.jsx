@@ -5,6 +5,7 @@ import { ToneNote } from "./EgEntryView";
 import { Button } from "../ui";
 import { playNotes, styleGuide } from "../../lib/playStyles";
 import { styleById, voiceContent } from "../../lib/voicings/worship";
+import { getSongMeter } from "../../lib/meter";
 import { transposeParsedContent } from "../../lib/transposition";
 
 /**
@@ -23,7 +24,7 @@ export default function PlayStyleGuide({
 }) {
   const style = styleById(styleId);
   const key = targetKey || song.original_key || null;
-  const guide = styleGuide(style.id, { bpm, key });
+  const guide = styleGuide(style.id, { bpm, key, meter: getSongMeter(song) });
 
   const sections = useMemo(() => {
     const content = semitones

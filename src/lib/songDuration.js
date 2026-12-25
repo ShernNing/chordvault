@@ -3,6 +3,8 @@
 // auto-scroll. Estimates are approximate — the user can still override a
 // per-song duration manually (setSongSeconds).
 
+import { beatsIn, getSongMeter } from './meter'
+
 export const DEFAULT_SONG_SECONDS = 210 // 3:30 fallback when nothing to estimate from
 export const DEFAULT_BPM = 100
 const MIN_ESTIMATE_SECONDS = 30
@@ -44,9 +46,9 @@ export function getSongBpm(song) {
 
 /**
  * Estimated seconds to play a song once through, from bar count × tempo.
- * bpm defaults to the song's stored performance tempo.
+ * bpm and beatsPerBar default to the song's stored tempo and time signature.
  */
-export function estimateSongSeconds(song, bpm, beatsPerBar = 4) {
+export function estimateSongSeconds(song, bpm, beatsPerBar = beatsIn(getSongMeter(song))) {
   const bars = countBars(song?.parsed_content)
   if (!bars) return DEFAULT_SONG_SECONDS
   const tempo = Number.isFinite(bpm) && bpm > 0 ? bpm : getSongBpm(song)

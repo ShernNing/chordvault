@@ -47,6 +47,10 @@ describe('estimateSongSeconds', () => {
       estimateSongSeconds(song, 60, 4),
     )
   })
+  it('counts six beats a bar in 6/8', () => {
+    expect(estimateSongSeconds({ ...song, meter: '6/8' }, 40)).toBe(54)
+    expect(estimateSongSeconds({ ...song, meter: '4/4' }, 40)).toBe(36)
+  })
   it('falls back to the default when nothing to count', () => {
     expect(estimateSongSeconds({ id: 'x' }, 100)).toBe(DEFAULT_SONG_SECONDS)
   })

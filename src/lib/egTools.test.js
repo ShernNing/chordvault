@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseRawContent } from './ingestion'
 import { SUGGEST_PLANS, pickedLine, suggestPart } from './egSuggest'
-import { delayTimes } from './playStyles'
+import { delayTime } from './playStyles'
 import { detectNotes } from './pitchTab'
 import { lickToTab, partBlocks, blocksToText, paginateBlocks, pickPart } from './egTab'
 import { TONE_TAGS, normalizePart, partSections } from './egParts'
@@ -52,8 +52,9 @@ describe('suggestPart', () => {
     expect(pickedLine([[null, null, null, 4, 3, 3]]).map((n) => n.string)).toEqual([3, 5, 4, 5])
   })
   it('gives the delay time for the tempo, and none without one', () => {
-    expect(delayTimes(72)).toEqual({ dottedEighth: 625, quarter: 833 })
-    expect(delayTimes(null)).toBeNull()
+    expect(delayTime(72)).toEqual({ name: 'Dotted eighth', ms: 625 })
+    expect(delayTime(144, '6/8')).toEqual({ name: 'Eighth note', ms: 417 })
+    expect(delayTime(null).ms).toBeNull()
     expect(suggestPart(parsed, 'ring', opts).section_notes.Chorus.text).toContain('625 ms')
     expect(suggestPart(parsed, 'ring', { key: 'G' }).section_notes.Chorus.text).not.toContain('ms')
   })

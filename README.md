@@ -164,7 +164,7 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
   suggestions for one or two guitars worked out from the chords and sections, and lead lines found in a recording
   (processed on the device), moved to the song's key and shown on the chart. Removed licks and archived parts can be restored
 - Practice: reference link, and a local audio file you can slow down, loop (speeding up each round) and hear in the chart's key
-- Arrangement editor: reorder, repeat and cut sections
+- Arrangement editor: reorder, repeat and cut sections (changes the song for everyone)
 - Read-only public share links for a song or setlist (see `SHARING.md`)
 - Roles: member / leader / superuser (see `ROLES.md`)
 
@@ -198,8 +198,9 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Create named setlists
 - Drag-and-drop reorder
 - Per-slot key and capo override (applies only within the setlist)
+- Per-slot arrangement: reorder, repeat or cut sections for one setlist without changing the song
 - Segment dividers (e.g. "Communion"), optionally forcing a new PDF page
-- Perform mode: full-screen, auto-scroll, metronome, page-turner pedal support
+- Perform mode: full-screen, auto-scroll, metronome in 4/4, 3/4 or 6/8, and a page-turner pedal that scrolls the chart, then changes song at the end
 - Electric parts beside the chart in Perform, players assigned to parts, and a
   PDF of one part for the whole set
 - Export to PDF: songs are packed onto A4 pages (half-width columns where they

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { splitSections, defaultPlan, applyArrangement } from './arrangement'
+import {
+  splitSections, defaultPlan, applyArrangement, packPlan, unpackPlan, arrangeSlot, planText,
+} from './arrangement'
 
 const content = [
   { type: 'section_header', text: 'Verse' },
@@ -48,5 +50,47 @@ describe('applyArrangement', () => {
   })
   it('empty plan returns original content', () => {
     expect(applyArrangement(content, [])).toBe(content)
+  })
+})
+
+describe('per-setlist arrangement', () => {
+  const sec = (name, lyric) => [
+    { type: 'section_header', text: `[${name}]` }, { type: 'lyric_line', text: lyric }, { type: 'blank' },
+  ]
+  const song = { id: 's', title: 'T', parsed_content: [...sec('Verse 1', 'a'), ...sec('Chorus', 'b'), ...sec('Verse 2', 'c'), ...sec('Chorus', 'd')] }
+  const lyrics = (s) => s.parsed_content.filter((l) => l.type === 'lyric_line').map((l) => l.text).join('')
+  const plan = [{ index: 0, repeat: 1 }, { index: 3, repeat: 2 }]
+  const slot = (extra) => ({ id: 1, song, arrangement: packPlan(song.parsed_content, plan), ...extra })
+
+  it('plays the chosen order and leaves the song alone', () => {
+    const before = JSON.stringify(song)
+    const out = arrangeSlot(slot())
+    expect(lyrics(out.song)).toBe('add')
+    expect(out.fullSong).toBe(song)
+    expect(JSON.stringify(song)).toBe(before)
+    expect(planText(out)).toBe('Verse 1, Chorus ×2')
+  })
+  it('round-trips, telling sections with the same name apart', () => {
+    expect(unpackPlan(song.parsed_content, packPlan(song.parsed_content, plan))).toEqual(plan)
+  })
+  it('stores nothing when the order is as written', () => {
+    expect(packPlan(song.parsed_content, defaultPlan(song.parsed_content))).toBeNull()
+    expect(arrangeSlot({ id: 1, song }).song).toBe(song)
+    expect(planText(arrangeSlot({ id: 1, song }))).toBeNull()
+  })
+  it('follows later edits to the song', () => {
+    const edited = { ...song, parsed_content: [...sec('Intro', 'i'), ...sec('verse 1', 'A'), ...sec('Chorus', 'B')] }
+    expect(lyrics(arrangeSlot(slot({ song: edited })).song)).toBe('ABB')
+  })
+  it('falls back to the song as written when no section is left, and ignores bad data', () => {
+    const other = { ...song, parsed_content: sec('Tag', 'z') }
+    expect(arrangeSlot(slot({ song: other })).song).toBe(other)
+    for (const arrangement of [null, [], {}, 'x', [null], [{}]]) {
+      expect(lyrics(arrangeSlot(slot({ arrangement })).song)).toBe('abcd')
+    }
+  })
+  it('leaves dividers and missing songs alone', () => {
+    const divider = { id: 2, song: null, label: 'Response' }
+    expect(arrangeSlot(divider)).toBe(divider)
   })
 })

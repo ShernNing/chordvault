@@ -2,7 +2,7 @@
 // one of the play styles. These are arrangement ideas, not a transcription of
 // the recording, and are always labelled as such.
 import { colourText, voiceContent } from './voicings/worship'
-import { delayTimes, playNotes } from './playStyles'
+import { delayTime, playNotes } from './playStyles'
 import { genId } from './egLicks'
 import { sectionName } from './egParts'
 
@@ -34,11 +34,11 @@ const LINE_CHORDS = 4
  * { entries, section_notes } for one play style, in the song's stored key. One shape
  * per distinct chord per section; a repeated section appears once.
  */
-export function suggestPart(parsedContent, style, { key = null, bpm = null } = {}) {
+export function suggestPart(parsedContent, style, { key = null, bpm = null, meter } = {}) {
   const entries = []
   const section_notes = {}
   const seen = new Set()
-  const delay = delayTimes(bpm)
+  const delay = delayTime(bpm, meter)
   const voiced = voiceContent(parsedContent, { style, key })
   const notes = playNotes(voiced.map((s) => sectionName(s.label)), style)
   const hasLineSection = voiced.some((s) => LINE_SECTIONS.has(s.kind))
@@ -77,7 +77,7 @@ export function suggestPart(parsedContent, style, { key = null, bpm = null } = {
 
     if (section) {
       const { tags, text } = notes[k]
-      const ms = delay && tags.includes('Delay') ? ` Dotted-eighth delay: ${delay.dottedEighth} ms.` : ''
+      const ms = delay.ms && tags.includes('Delay') ? ` ${delay.name} delay: ${delay.ms} ms.` : ''
       section_notes[section] = { tags, text: text + ms }
     }
   })

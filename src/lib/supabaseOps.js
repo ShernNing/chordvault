@@ -82,9 +82,10 @@ export const supabaseSongOps = {
     return row
   },
 
-  // Band tempo. Separate from update(): no re-embedding, no updated_at bump.
-  async setBpm(id, bpm) {
-    const { data, error } = await supabase.from('songs').update({ bpm }).eq('id', id).select('id')
+  // Band tempo ({ bpm }) or time signature ({ meter }). Separate from update():
+  // no re-embedding, no updated_at bump.
+  async setTiming(id, fields) {
+    const { data, error } = await supabase.from('songs').update(fields).eq('id', id).select('id')
     if (error) throw error
     if (!data?.length) throw new PermissionError("Not permitted: you can't change this song's tempo")
   },

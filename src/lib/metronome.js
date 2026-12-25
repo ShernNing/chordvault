@@ -1,6 +1,14 @@
 // Sample-accurate click metronome using the Web Audio lookahead scheduler.
 // No Tone.js dependency — a short oscillator burst per beat, accent on beat 1.
 
+import { beatStress } from './meter'
+
+const CLICK = [ // by beatStress
+  { hz: 1000, gain: 0.32 },
+  { hz: 1250, gain: 0.45 },
+  { hz: 1600, gain: 0.6 },
+]
+
 export class Metronome {
   constructor() {
     this.ctx = null
@@ -27,9 +35,9 @@ export class Metronome {
     const ctx = this.ctx
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
-    const accent = beat % this.beatsPerBar === 0
-    osc.frequency.value = accent ? 1600 : 1000
-    gain.gain.setValueAtTime(accent ? 0.6 : 0.32, time)
+    const click = CLICK[beatStress(beat % this.beatsPerBar, this.beatsPerBar)]
+    osc.frequency.value = click.hz
+    gain.gain.setValueAtTime(click.gain, time)
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.05)
     osc.connect(gain).connect(ctx.destination)
     osc.start(time)
@@ -93,6 +101,13 @@ export class Metronome {
     this._startToken = (this._startToken || 0) + 1
     this._starting = null
     this._clearTimer()
+  }
+
+  /** Change the bar length; the next click starts a new bar. */
+  setBeatsPerBar(n) {
+    if (n === this.beatsPerBar) return
+    this.beatsPerBar = n
+    this._currentBeat = 0
   }
 
   setBpm(b) {

@@ -36,3 +36,38 @@ export function createScrollAccumulator() {
     },
   }
 }
+
+const PAGE = 0.8 // of the view, so the last lines read stay on screen
+const NEAR = 8
+
+/**
+ * Where a foot pedal press should scroll to, or null when that end of the chart
+ * is already showing and the press should change song instead.
+ *   top   current scroll position      view  height you can see
+ *   end   where the chart ends         dir   1 forward, -1 back
+ */
+export function pageStep({ top, view, end, dir }) {
+  const last = Math.max(0, end - view)
+  if (dir > 0) return top >= last - NEAR ? null : Math.round(Math.min(last, top + view * PAGE))
+  return top <= NEAR ? null : Math.round(Math.max(0, top - view * PAGE))
+}
+
+const GLIDE_MS = 1500 // longest a smooth scroll should take, slow tablets included
+
+/**
+ * pageStep for presses that can land while the last one is still gliding: they
+ * count from where it is heading, so none is lost. `now` is in ms. Call reset()
+ * when something else moves the chart.
+ */
+export function createPager() {
+  let target = null // { top, until }
+  return {
+    press({ top, now, ...box }) {
+      const from = target && now < target.until ? target.top : top
+      const next = pageStep({ top: from, ...box })
+      target = next == null ? null : { top: next, until: now + GLIDE_MS }
+      return next
+    },
+    reset() { target = null },
+  }
+}
