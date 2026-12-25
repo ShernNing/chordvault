@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Search, Plus, Music2, Trash2, ListMusic, X, RefreshCw, Star, LogIn, Mic } from 'lucide-react'
+import { Search, Plus, Music2, Trash2, ListMusic, X, RefreshCw, Star, LogIn, Mic, FileUp } from 'lucide-react'
 import { useSongs, useSearch, useSetlists, useSemanticSearch, useSongFavorites, addSongToSetlist } from '../lib/hooks'
 import { filterFavorites } from '../lib/favorites'
 import { useAuth, requestSignIn } from '../lib/AuthContext'
@@ -8,7 +8,7 @@ import { DuplicateSlotError } from '../lib/supabaseOps'
 import { selectRelatedSongs } from '../lib/relatedSongs'
 import { Button, Select, EmptyState, ErrorState, SongCardSkeleton, Modal, Tooltip } from '../components/ui'
 import SongCard from '../components/song/SongCard'
-import ListenModal from '../components/song/ListenModal'
+import FindSongModal from '../components/song/FindSongModal'
 import { motion, AnimatePresence, Reveal, AnimatedNumber, ease } from '../lib/motion'
 import { useToast } from '../lib/toast'
 
@@ -31,7 +31,7 @@ export default function Dashboard() {
   const { canAddSongs, canDeleteSong, isLoggedIn, loading: authLoading } = useAuth()
   const [keyFilter, setKeyFilter] = useState('')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
-  const [listenOpen, setListenOpen] = useState(false)
+  const [findOpen, setFindOpen] = useState(false)
   const favorites = useSongFavorites()
 
   // Keys present in the library, for the key filter dropdown.
@@ -155,36 +155,38 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <ListenModal
-        isOpen={listenOpen}
-        onClose={() => setListenOpen(false)}
+      <FindSongModal
+        isOpen={findOpen}
+        onClose={() => setFindOpen(false)}
         songs={songs}
         canAddSongs={canAddSongs}
       />
       {/* ── Header ──────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl text-[var(--color-ink)]">Library</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-ink)]">Library</h1>
           {!loading && (
-            <p className="text-xs text-[var(--color-ink-muted)] mt-0.5">
+            <p className="text-sm text-[var(--color-ink-soft)] mt-0.5">
               <AnimatedNumber value={songs.length} /> {songs.length === 1 ? 'song' : 'songs'}
             </p>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <Tooltip content="Force reload all songs">
-            <Button variant="ghost" size="icon-sm" onClick={() => window.location.reload()} title="Reload">
-              <RefreshCw size={14} />
+          <Tooltip content="Refresh">
+            <Button variant="ghost" size="icon" onClick={reload}>
+              <RefreshCw size={15} />
             </Button>
           </Tooltip>
-          {isLoggedIn && (
-            <Button variant="secondary" size="sm" onClick={() => setListenOpen(true)}>
-              <Mic size={14} /> Listen
-            </Button>
+          {canAddSongs && (
+            <Link to="/import">
+              <Button variant="secondary" size="md">
+                <FileUp size={14} /> Import
+              </Button>
+            </Link>
           )}
           {canAddSongs && (
             <Link to="/songs/new">
-              <Button variant="primary" size="sm">
+              <Button variant="primary" size="md">
                 <Plus size={14} /> Add song
               </Button>
             </Link>
@@ -195,15 +197,27 @@ export default function Dashboard() {
       {/* ── Search + Sort ────────────────────────────────────────── */}
       {(songs.length > 0 || query) && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <div className="relative flex-1 sm:max-w-sm">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-ink-muted)] pointer-events-none" />
+          <div className="relative flex-1 sm:max-w-md">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-muted)] pointer-events-none" />
             <input
               type="text"
-              placeholder="Search titles, artists, tags, lyrics, chords…"
+              aria-label="Search songs"
+              placeholder="Search title, artist or lyrics"
               value={query}
               onChange={e => setQuery(e.target.value)}
-              className="w-full h-8 pl-8 pr-3 text-sm bg-[var(--color-bg)] border border-[var(--color-border)] rounded text-[var(--color-ink)] placeholder-[var(--color-ink-muted)] hover:border-[var(--color-ink-muted)] focus:outline-none focus:border-[var(--color-ink)] transition-colors"
+              className="w-full h-10 pl-9 pr-11 text-sm bg-[var(--color-bg)] border border-[var(--color-border)] rounded text-[var(--color-ink)] placeholder-[var(--color-ink-muted)] hover:border-[var(--color-ink-muted)] focus:outline-none focus:border-[var(--color-ink)] transition-colors"
             />
+            {isLoggedIn && (
+              <button
+                type="button"
+                onClick={() => setFindOpen(true)}
+                title="Sing or say a line to find the song"
+                aria-label="Find a song by singing or saying a line"
+                className="absolute right-1 top-1 h-8 w-8 flex items-center justify-center rounded text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:bg-[var(--color-bg-warm)] transition-colors"
+              >
+                <Mic size={16} />
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {favorites.enabled && (

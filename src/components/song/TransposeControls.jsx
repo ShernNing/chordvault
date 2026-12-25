@@ -1,31 +1,21 @@
-import {
-  RotateCcw,
-  ChevronUp,
-  ChevronDown,
-  Hash,
-  Guitar,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
-import {
-  ALL_KEYS,
-  transposeKey,
-  getCapoDisplay,
-  semitonesFromKeyToKey,
-} from "../../lib/transposition";
+import { ChevronDown, ChevronUp, Guitar, Hash, RotateCcw } from "lucide-react";
+import { transposeKey, getCapoDisplay } from "../../lib/transposition";
 import { normalizeNashville } from "../../lib/nashville";
-import { PRESETS } from "../../lib/voicings/flow";
-import { Button, Select, Tooltip, Badge } from "../ui";
-import { RollValue } from "../../lib/motion";
+import { STYLES, styleById } from "../../lib/voicings/worship";
+import { Button, Tooltip } from "../ui";
+import { Segmented } from "../ui/Menu";
+
+const NUMBERS_LABEL = { off: "Numbers", numbers: "Numbers", both: "Numbers + chords" };
+
+const NOTES_IN = [
+  { id: "chart", label: "In the chart" },
+  { id: "side", label: "Beside it" },
+  { id: "off", label: "Off" },
+];
 
 /**
- * TransposeControls, always-visible control bar for song view.
- *
- * Props:
- *   originalKey   string , original key of the song
- *   semitones     number , current offset (-12..+12)
- *   capo          number , capo fret (0-12)
- *   onChange      (semitones, capo) => void
+ * Key and capo first, then how to play it. `play` is the shared style choice
+ * (see lib/usePlayStyle); leave it out where there is no guitar guide.
  */
 export default function TransposeControls({
   originalKey,
@@ -34,231 +24,185 @@ export default function TransposeControls({
   onChange,
   nashville = false,
   onToggleNashville = null,
-  voicings = false,
-  onToggleVoicings = null,
-  voicingPreset = 0,
-  onCyclePreset = null,
+  play = null,
+  onPlay = null,
+  onOpenVoicings = null,
 }) {
   const displayKey = originalKey ? transposeKey(originalKey, semitones) : null;
-
   const capoDisplay =
     displayKey && capo > 0 ? getCapoDisplay(displayKey, capo) : null;
+  const mode = normalizeNashville(nashville);
 
-  const handleSemitones = (delta) => {
-    const next = Math.max(-12, Math.min(12, semitones + delta));
-    onChange(next, capo);
-  };
+  const shift = (n) => onChange(Math.max(-12, Math.min(12, n)), capo);
+  const setCapo = (n) => onChange(semitones, Math.max(0, Math.min(12, n)));
 
-  const handleReset = () => onChange(0, 0);
-
-  const handleKeySelect = (targetKey) => {
-    if (!originalKey || !targetKey) return;
-    const diff = semitonesFromKeyToKey(originalKey, targetKey);
-    onChange(diff, capo);
-  };
-
-  const handleCapo = (val) => {
-    const c = Math.max(0, Math.min(12, Number(val) || 0));
-    onChange(semitones, c);
-  };
-
-  const isDirty = semitones !== 0 || capo !== 0;
+  // Every key within reach, nearest first in each direction, named the way the
+  // song spells it (so minor keys stay minor).
+  const keys = originalKey
+    ? Array.from({ length: 12 }, (_, i) => i - 5).map((n) => ({
+        n,
+        name: transposeKey(originalKey, n),
+      }))
+    : [];
+  const current = ((((semitones + 5) % 12) + 12) % 12) - 5;
 
   return (
-    <div className='flex flex-wrap items-center gap-3 p-3 bg-[var(--color-bg-warm)] border border-[var(--color-border)] rounded-lg no-print'>
-      {/* ── Transpose ─────────────────────────────────────────────── */}
-      <div className='flex items-center gap-1'>
-        <span className='text-xs text-[var(--color-ink-muted)] uppercase tracking-wide mr-1 hidden sm:inline'>
-          Transpose
+    <div className='flex flex-wrap items-center gap-x-5 gap-y-3 py-3 border-y border-[var(--color-border)] no-print'>
+      <Stepper
+        label='Key'
+        onDown={() => shift(semitones - 1)}
+        onUp={() => shift(semitones + 1)}
+        downDisabled={semitones <= -12}
+        upDisabled={semitones >= 12}
+      >
+        {originalKey ? (
+          <select
+            value={current}
+            onChange={(e) => onChange(Number(e.target.value), capo)}
+            aria-label='Key'
+            className='h-8 min-w-[3.5rem] px-1 text-center text-sm font-semibold rounded bg-transparent text-[var(--color-ink)] hover:bg-[var(--color-bg-warm)] cursor-pointer'
+          >
+            {keys.map(({ n, name }) => (
+              <option key={n} value={n}>
+                {name}
+                {n === 0 ? " (original)" : ""}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className='w-10 text-center text-sm font-semibold tabular-nums'>
+            {semitones > 0 ? `+${semitones}` : semitones}
+          </span>
+        )}
+      </Stepper>
+
+      <Stepper
+        label='Capo'
+        onDown={() => setCapo(capo - 1)}
+        onUp={() => setCapo(capo + 1)}
+        downDisabled={capo <= 0}
+        upDisabled={capo >= 12}
+      >
+        <span className='w-7 text-center text-sm font-semibold tabular-nums'>
+          {capo || "–"}
         </span>
-        <Tooltip content='Down 1 semitone'>
-          <Button
-            variant='secondary'
-            size='icon-sm'
-            hitArea
-            onClick={() => handleSemitones(-1)}
-            disabled={semitones <= -12}
-          >
-            <ChevronDown size={13} />
-          </Button>
-        </Tooltip>
-
-        <div className='w-8 text-center font-mono text-xs font-semibold text-[var(--color-ink)] select-none'>
-          <RollValue
-            value={semitones > 0 ? `+${semitones}` : semitones}
-            className='justify-items-center w-full'
-          />
-        </div>
-
-        <Tooltip content='Up 1 semitone'>
-          <Button
-            variant='secondary'
-            size='icon-sm'
-            hitArea
-            onClick={() => handleSemitones(+1)}
-            disabled={semitones >= 12}
-          >
-            <ChevronUp size={13} />
-          </Button>
-        </Tooltip>
-      </div>
-
-      {/* ── Key Display / Selector ─────────────────────────────────── */}
-      <div className='flex items-center gap-2'>
-        <div className='flex items-center gap-1'>
-          <span className='text-xs text-[var(--color-ink-muted)]'>Key</span>
-          <Badge variant='key' className='text-xs'>
-            <RollValue value={displayKey || "—"} />
-          </Badge>
-          {semitones !== 0 && originalKey && (
-            <span className='text-[10px] text-[var(--color-ink-muted)] hidden sm:inline'>
-              (orig: {originalKey})
-            </span>
-          )}
-        </div>
-
-        <Select
-          className='w-20 h-7 text-xs'
-          value={displayKey || ""}
-          onChange={(e) => handleKeySelect(e.target.value)}
-          title='Jump to key'
-          aria-label='Jump to key'
-        >
-          <option value=''>Jump…</option>
-          {ALL_KEYS.map((k) => (
-            <option key={k} value={k}>
-              {k}
-            </option>
-          ))}
-        </Select>
-      </div>
-
-      {/* ── Capo ─────────────────────────────────────────────────────── */}
-      <div className='flex items-center gap-2'>
-        <span className='text-xs text-[var(--color-ink-muted)]'>Capo</span>
-        <div className='flex items-center gap-1'>
-          <Button
-            variant='secondary'
-            size='icon-sm'
-            hitArea
-            aria-label='Capo down'
-            onClick={() => handleCapo(capo - 1)}
-            disabled={capo <= 0}
-          >
-            <ChevronDown size={13} />
-          </Button>
-          <div className='w-6 text-center font-mono text-xs font-semibold text-[var(--color-ink)] select-none'>
-            <RollValue value={capo} className='justify-items-center w-full' />
-          </div>
-          <Button
-            variant='secondary'
-            size='icon-sm'
-            hitArea
-            aria-label='Capo up'
-            onClick={() => handleCapo(capo + 1)}
-            disabled={capo >= 12}
-          >
-            <ChevronUp size={13} />
-          </Button>
-        </div>
-      </div>
-
-      {/* ── Nashville numbers (off → numbers → numbers+chords) ───────────── */}
-      {onToggleNashville &&
-        (() => {
-          const mode = normalizeNashville(nashville);
-          const tip = !originalKey
-            ? "Set a song key to use Nashville numbers"
-            : mode === "off"
-              ? "Show chords as Nashville numbers"
-              : mode === "numbers"
-                ? "Show numbers above the chord names"
-                : "Hide Nashville numbers";
-          return (
-            <Tooltip content={tip}>
-              <Button
-                variant={mode !== "off" ? "primary" : "secondary"}
-                size='sm'
-                onClick={onToggleNashville}
-                disabled={!originalKey}
-              >
-                <Hash size={12} />{" "}
-                {mode === "both" ? "Nashville + chords" : "Nashville"}
-              </Button>
-            </Tooltip>
-          );
-        })()}
-
-      {/* ── Voicings (fretboard diagrams under each chord) ──────────────── */}
-      {onToggleVoicings && (
-        <div className='flex items-center gap-1'>
-          <Tooltip
-            content={
-              voicings
-                ? "Hide chord voicings under the chords"
-                : "Show a fretboard diagram under each chord"
-            }
-          >
-            <Button
-              variant={voicings ? "primary" : "secondary"}
-              size='sm'
-              onClick={onToggleVoicings}
-            >
-              <Guitar size={12} /> Voicings
-            </Button>
-          </Tooltip>
-          {voicings && onCyclePreset && (
-            // Fixed overall width + fixed-width arrow hit areas so the arrows
-            // never move as the preset label changes length — the user can
-            // keep clicking the same spot to cycle through sets.
-            (() => {
-              const preset = PRESETS[voicingPreset] || PRESETS[0];
-              return (
-                <div className='flex items-center rounded border border-[var(--color-border)] text-xs h-8 w-[168px]'>
-                  <button
-                    type='button'
-                    onClick={() => onCyclePreset(-1)}
-                    aria-label='Previous voicing set'
-                    className='w-7 shrink-0 h-full flex items-center justify-center text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:bg-[var(--color-bg-warm)]'
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <span
-                    className='flex-1 min-w-0 px-1 text-center truncate text-[var(--color-ink)]'
-                    title={preset.label}
-                  >
-                    {preset.short || preset.label}
-                  </span>
-                  <button
-                    type='button'
-                    onClick={() => onCyclePreset(1)}
-                    aria-label='Next voicing set'
-                    className='w-7 shrink-0 h-full flex items-center justify-center text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:bg-[var(--color-bg-warm)]'
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              );
-            })()
-          )}
-        </div>
-      )}
-
-      {/* ── Capo hint ────────────────────────────────────────────────── */}
+      </Stepper>
       {capoDisplay && (
-        <span className='text-[10px] text-[var(--color-ink-muted)] font-mono hidden lg:inline'>
+        <span className='text-xs text-[var(--color-ink-soft)] -ml-2'>
           {capoDisplay}
         </span>
       )}
 
-      {/* ── Reset ────────────────────────────────────────────────────── */}
-      {isDirty && (
-        <Tooltip content='Reset to original key'>
-          <Button variant='ghost' size='icon-sm' hitArea onClick={handleReset}>
-            <RotateCcw size={13} />
-          </Button>
-        </Tooltip>
+      {(semitones !== 0 || capo !== 0) && (
+        <Button variant='ghost' size='sm' onClick={() => onChange(0, 0)}>
+          <RotateCcw size={13} /> Reset
+        </Button>
       )}
+
+      <div className='flex flex-wrap items-center gap-2 sm:ml-auto'>
+        {play && (
+          <Button
+            variant={play.on ? "primary" : "secondary"}
+            size='md'
+            className='px-3'
+            aria-expanded={play.on}
+            onClick={() => onPlay({ on: !play.on })}
+          >
+            <Guitar size={14} /> Play style
+          </Button>
+        )}
+        {onToggleNashville && (
+          <Tooltip
+            content={
+              originalKey
+                ? "Nashville numbers: off, numbers, both"
+                : "Set the song's key to use numbers"
+            }
+          >
+            <Button
+              variant={mode !== "off" ? "primary" : "secondary"}
+              size='md'
+              className='px-3'
+              onClick={onToggleNashville}
+              disabled={!originalKey}
+            >
+              <Hash size={14} /> {NUMBERS_LABEL[mode]}
+            </Button>
+          </Tooltip>
+        )}
+      </div>
+
+      {play?.on && (
+        <div className='w-full flex flex-wrap items-center gap-x-5 gap-y-3'>
+          <div className='max-w-full overflow-x-auto'>
+            <Segmented
+              label='Play style'
+              options={STYLES}
+              value={play.style}
+              onChange={(style) => onPlay({ style })}
+            />
+          </div>
+          <label className='flex items-center gap-2 text-sm text-[var(--color-ink-soft)] cursor-pointer'>
+            <input
+              type='checkbox'
+              checked={play.shapes}
+              onChange={(e) => onPlay({ shapes: e.target.checked })}
+              className='w-4 h-4 accent-[var(--color-ink)]'
+            />
+            Shapes
+          </label>
+          <div className='flex items-center gap-2 text-sm text-[var(--color-ink-soft)]'>
+            Notes
+            <Segmented
+              label='Where to show style notes'
+              options={NOTES_IN}
+              value={play.notes}
+              onChange={(notes) => onPlay({ notes })}
+            />
+          </div>
+          {onOpenVoicings && (
+            <Button variant='ghost' size='md' className='px-2' onClick={onOpenVoicings}>
+              Shapes by section
+            </Button>
+          )}
+          {play.notes !== "side" && (
+            <p className='w-full text-xs text-[var(--color-ink-soft)]'>
+              {styleById(play.style).hint}.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Stepper({ label, onDown, onUp, downDisabled, upDisabled, children }) {
+  return (
+    <div className='flex items-center gap-2'>
+      <span className='text-sm text-[var(--color-ink-soft)]'>{label}</span>
+      <div className='flex items-center rounded-md border border-[var(--color-border)]'>
+        <Button
+          variant='ghost'
+          size='icon'
+          hitArea
+          aria-label={`${label} down`}
+          onClick={onDown}
+          disabled={downDisabled}
+        >
+          <ChevronDown size={15} />
+        </Button>
+        {children}
+        <Button
+          variant='ghost'
+          size='icon'
+          hitArea
+          aria-label={`${label} up`}
+          onClick={onUp}
+          disabled={upDisabled}
+        >
+          <ChevronUp size={15} />
+        </Button>
+      </div>
     </div>
   );
 }

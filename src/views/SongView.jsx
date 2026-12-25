@@ -6,11 +6,11 @@ import {
   Edit3,
   Save,
   X,
-  Columns2,
   FileDown,
+  FileText,
+  MoreHorizontal,
   Trash2,
   AlertTriangle,
-  Check,
   RefreshCw,
   Copy,
   Search,
@@ -19,7 +19,6 @@ import {
   ListMusic,
   ListOrdered,
   Guitar,
-  Zap,
   PlayCircle,
   Share2,
   Link2,
@@ -55,7 +54,9 @@ import {
 import { cycleNashville } from "../lib/nashville";
 import { shiftEntry } from "../lib/egLicks";
 import { useEgParts, useSongBpm } from "../lib/egHooks";
-import { PRESETS } from "../lib/voicings/flow";
+import { usePlayStyle } from "../lib/usePlayStyle";
+import { chartNotes } from "../lib/playStyles";
+import { shiftStore } from "../lib/voicings/inlineVoicings";
 import { exportSongToPDF, createPrintContainer } from "../lib/pdf";
 import { exportSongToDocx } from "../lib/docxExport";
 import { useToast } from "../lib/toast";
@@ -70,9 +71,9 @@ import {
   Modal,
   ErrorState,
   SongViewSkeleton,
-  Tooltip,
   Select,
 } from "../components/ui";
+import { Menu, MenuGroup, MenuItem, Segmented } from "../components/ui/Menu";
 import { createSongShare, shareUrl } from "../lib/shares";
 import SongRenderer, {
   PrintableSongSheet,
@@ -85,6 +86,7 @@ import VoicingDrawer from "../components/voicings/VoicingDrawer";
 import SongVoicingsPanel from "../components/voicings/SongVoicingsPanel";
 import ElectricGuitarNotesPanel from "../components/song/ElectricGuitarNotesPanel";
 import EgStagePanel from "../components/song/EgStagePanel";
+import PlayStyleGuide from "../components/song/PlayStyleGuide";
 import PracticePanel from "../components/song/PracticePanel";
 import ArrangementEditor from "../components/song/ArrangementEditor";
 
@@ -113,13 +115,13 @@ export default function SongView() {
   });
   const [twoColumn, setTwoColumn] = useLocalStorage(`cv-2col-${id}`, "auto");
   const [nashville, setNashville] = useLocalStorage("cv-nashville", false);
-  const [voicingsInline, setVoicingsInline] = useLocalStorage(
-    "cv-voicings-inline",
-    false,
-  );
-  const [voicingPreset, setVoicingPreset] = useLocalStorage(
-    "cv-voicing-preset",
-    0,
+  const [play, setPlay] = usePlayStyle();
+  const sectionNotes = useMemo(
+    () =>
+      play.on && play.notes === "chart"
+        ? chartNotes(song?.parsed_content, play.style)
+        : null,
+    [play, song?.parsed_content],
   );
   const [bpm, setBpm] = useSongBpm(song, canEdit, (e) =>
     toast.error(`Tempo not shared: ${e?.message || e}`),
@@ -130,7 +132,6 @@ export default function SongView() {
   const [showPerform, setShowPerform] = useState(false);
   const [showChordPlayer, setShowChordPlayer] = useState(false);
   const [showRangePanel, setShowRangePanel] = useState(false);
-  const [shared, setShared] = useState(false);
   const [shareLink, setShareLink] = useState("");
   const [sharingLink, setSharingLink] = useState(false);
 
@@ -154,7 +155,6 @@ export default function SongView() {
   const [addingToSetlist, setAddingToSetlist] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [savingKey, setSavingKey] = useState(false);
   const [confirmSaveKey, setConfirmSaveKey] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -186,6 +186,10 @@ export default function SongView() {
   const shapeKey = getCapoShapeKey(displayKey, transpose.capo);
   const shapeSemitones = transpose.semitones - transpose.capo;
 
+  // While performing, the docked panel carries the play style instead.
+  const guideBeside =
+    play.on && play.notes === "side" && !(showPerform && stageEg);
+
   const handleTransposeChange = (semitones, capo) => {
     setTranspose({ semitones, capo });
   };
@@ -208,9 +212,13 @@ export default function SongView() {
         parsed_content: transposed,
         raw_content: serializeParsedContent(transposed),
       };
-      // Saved inline voicings are relative to the old key/positions; drop them.
+      // Hand-picked shapes are filed by transposition; refile them so the ones
+      // picked at "+2" are still there now that "+2" is the song's key.
       if (song.inline_voicings && Object.keys(song.inline_voicings).length)
-        updates.inline_voicings = {};
+        updates.inline_voicings = shiftStore(
+          song.inline_voicings,
+          transpose.semitones,
+        );
       if (eg.status === "ready" || typeof song.eg_shift === "number") {
         // Electric parts are never rewritten: count the move and they follow.
         updates.eg_shift = (song.eg_shift || 0) + transpose.semitones;
@@ -351,9 +359,12 @@ export default function SongView() {
   const hasUncertain = song.parsed_content?.some((l) => l.uncertain);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(song.raw_content || "");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(song.raw_content || "");
+      toast.success("Chord sheet copied");
+    } catch {
+      toast.error("Your browser blocked copying");
+    }
   };
 
   const handleShare = async () => {
@@ -371,11 +382,10 @@ export default function SongView() {
       } else {
         try {
           await navigator.clipboard.writeText(url);
+          toast.success("Share link copied");
         } catch {
-          /* clipboard blocked */
+          /* clipboard blocked: the link is shown on the page */
         }
-        setShared(true);
-        setTimeout(() => setShared(false), 2000);
       }
     } catch (e) {
       toast.error(e.message || "Could not create share link");
@@ -464,37 +474,24 @@ export default function SongView() {
 
   return (
     <div
-      className={`max-w-4xl mx-auto space-y-4 ${
+      className={`${guideBeside ? "max-w-6xl" : "max-w-4xl"} mx-auto space-y-4 ${
         // Keep the chart clear of the docked electric part.
         showPerform && stageEg ? "pb-[40vh] sm:pb-0 sm:pr-[380px]" : ""
       }`}
     >
-      {/* ── Breadcrumb ────────────────────────────────────────────── */}
-      <div className='flex items-center gap-2'>
-        <Link
-          to='/'
-          className='flex items-center gap-1 text-xs text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] transition-colors'
-        >
-          <ArrowLeft size={12} /> Library
-        </Link>
-        <span className='text-xs text-[var(--color-ink-muted)]'>/</span>
-        <span className='text-xs text-[var(--color-ink-soft)] truncate'>
-          {song.title}
-        </span>
-      </div>
+      <Link
+        to='/'
+        className='no-print inline-flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] transition-colors'
+      >
+        <ArrowLeft size={14} /> Library
+      </Link>
 
       {/* ── Song Header ───────────────────────────────────────────── */}
-      <div className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4'>
-        <div className='min-w-0'>
-          {/* Title styled like the printed chord sheet: bold title + key in parens */}
-          <div className='flex items-baseline gap-2 flex-wrap'>
-            <h1 className='font-mono text-base font-bold text-[var(--color-ink)] leading-tight'>
+      <div className='flex flex-wrap items-start justify-between gap-x-4 gap-y-3'>
+        <div className='min-w-[12rem] flex-1'>
+          <div className='flex items-center gap-2'>
+            <h1 className='text-2xl font-semibold tracking-tight text-[var(--color-ink)] leading-tight text-balance'>
               {song.title}
-              {song.original_key && (
-                <span className='font-mono text-base font-bold text-[var(--color-ink)] ml-1'>
-                  ({displayKey || song.original_key})
-                </span>
-              )}
             </h1>
             {favorites.enabled && song && (
               <FavoriteStar
@@ -505,7 +502,7 @@ export default function SongView() {
             )}
           </div>
           {song.artist && (
-            <p className='text-xs text-[var(--color-ink-soft)] mt-0.5 font-sans'>
+            <p className='text-sm text-[var(--color-ink-soft)] mt-0.5'>
               {song.artist}
             </p>
           )}
@@ -520,213 +517,110 @@ export default function SongView() {
           )}
         </div>
 
-        {/* Action buttons */}
-        <div className='flex flex-wrap items-center gap-1 sm:shrink-0 no-print'>
-          <Tooltip content={copied ? "Copied!" : "Copy chord sheet"}>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={handleCopy}
-              title='Copy chord sheet'
-            >
-              {copied ? <Check size={14} /> : <Copy size={14} />}
-            </Button>
-          </Tooltip>
-          <Tooltip
-            content={shared ? "Link copied!" : "Create public share link"}
+        {/* Main actions; everything else is in More */}
+        <div className='flex flex-wrap items-center gap-2 no-print'>
+          <Button
+            variant={showPerform ? "secondary" : "primary"}
+            size='lg'
+            className='px-4'
+            aria-pressed={showPerform}
+            onClick={() => setShowPerform((p) => !p)}
           >
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={handleShare}
-              loading={sharingLink}
-              title='Share link'
-            >
-              {shared || shareLink ? <Link2 size={14} /> : <Share2 size={14} />}
-            </Button>
-          </Tooltip>
-          <Tooltip content='Export PDF'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={handleExportPDF}
-              loading={exporting}
-              title='Export PDF'
-            >
-              <FileDown size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Export Word'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={handleExportDocx}
-              loading={exportingDocx}
-              title='Export Word'
-            >
-              <FileDown size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip
-            content={
-              twoColumn === true
-                ? "2-col on"
-                : twoColumn === false
-                  ? "1-col"
-                  : "2-col auto"
-            }
+            <PlayCircle size={16} /> Perform
+          </Button>
+          <Button
+            variant='secondary'
+            size='lg'
+            className='px-4'
+            onClick={() => setShowElectricPanel(true)}
           >
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() =>
-                setTwoColumn((c) =>
-                  c === "auto" ? true : c === true ? false : "auto",
-                )
-              }
-              className={
-                twoColumn !== false ? "text-[var(--color-accent-text)]" : ""
-              }
-              title='Toggle 2-column layout'
-            >
-              <Columns2 size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Font & size'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() => setShowFontPanel((p) => !p)}
-              className={showFontPanel ? "text-[var(--color-accent-text)]" : ""}
-              title='Font & size'
-            >
-              <Type size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Perform mode (auto-scroll + metronome)'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() => setShowPerform((p) => !p)}
-              className={showPerform ? "text-[var(--color-accent-text)]" : ""}
-              title='Perform mode'
-            >
-              <PlayCircle size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Play the chords (strum-along)'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() => setShowChordPlayer((p) => !p)}
-              className={showChordPlayer ? "text-[var(--color-accent-text)]" : ""}
-              title='Play chords'
-            >
-              <Music4 size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Fit the key to my vocal range'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() => setShowRangePanel((p) => !p)}
-              className={showRangePanel ? "text-[var(--color-accent-text)]" : ""}
-              title='Fit to my voice'
-            >
-              <Mic size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Add to setlist'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() => setAddToSetlistOpen(true)}
-              title='Add to setlist'
-            >
-              <ListMusic size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Show chord voicings for this song'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() => setShowVoicingsPanel(true)}
-              title='Chord voicings'
-            >
-              <Guitar size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Practice: reference, loop, slow down'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() => setShowPractice((p) => !p)}
-              className={showPractice ? "text-[var(--color-accent-text)]" : ""}
-              title='Practice'
-            >
-              <Headphones size={14} />
-            </Button>
-          </Tooltip>
-          <Tooltip content='Electric guitar parts'>
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={() => setShowElectricPanel(true)}
-              title='Electric guitar parts'
-            >
-              <Zap size={14} />
-            </Button>
-          </Tooltip>
-          {canEdit && (
-            <Tooltip content='Rearrange sections'>
+            <Guitar size={16} /> Electric
+          </Button>
+          <Button
+            variant='secondary'
+            size='lg'
+            className='px-4'
+            aria-pressed={showPractice}
+            onClick={() => setShowPractice((p) => !p)}
+          >
+            <Headphones size={16} /> Practice
+          </Button>
+          <Button
+            variant='secondary'
+            size='lg'
+            className='px-4'
+            onClick={() => setAddToSetlistOpen(true)}
+          >
+            <ListMusic size={16} /> Add to setlist
+          </Button>
+          <Menu
+            label='More actions'
+            trigger={(props) => (
               <Button
-                variant='ghost'
-                size='icon-sm'
-                onClick={() => setShowArrangement(true)}
-                title='Arrangement'
-                className={arrangeBackup ? "text-[var(--color-accent-text)]" : ""}
+                variant='secondary'
+                size='icon-lg'
+                aria-label='More actions'
+                loading={sharingLink || exporting || exportingDocx}
+                {...props}
               >
-                <ListOrdered size={14} />
+                <MoreHorizontal size={17} />
               </Button>
-            </Tooltip>
-          )}
-          {canEdit && (
-            <Tooltip content='Edit song'>
-              <Button
-                variant='ghost'
-                size='icon-sm'
-                onClick={() => setIsEditing(true)}
-                title='Edit song'
-              >
-                <Edit3 size={14} />
-              </Button>
-            </Tooltip>
-          )}
-          {canDelete && (
-            <Tooltip content='Delete song'>
-              <Button
-                variant='ghost'
-                size='icon-sm'
-                onClick={() => setDeleteModal(true)}
-                className='text-red-400 hover:text-red-600'
-                title='Delete song'
-              >
-                <Trash2 size={14} />
-              </Button>
-            </Tooltip>
-          )}
-          {canEdit && (
-            <Tooltip content='Re-detect key from chords'>
-              <Button
-                variant='ghost'
-                size='icon-sm'
-                title='Re-detect key'
-                onClick={handleRedetectKey}
-              >
-                <RefreshCw size={14} />
-              </Button>
-            </Tooltip>
-          )}
+            )}
+          >
+            <MenuGroup label='Rehearse'>
+              <MenuItem icon={Type} onSelect={() => setShowFontPanel((p) => !p)}>
+                Text size and layout
+              </MenuItem>
+              <MenuItem icon={Mic} onSelect={() => setShowRangePanel(true)}>
+                Find my singing key
+              </MenuItem>
+              <MenuItem icon={Music4} onSelect={() => setShowChordPlayer(true)}>
+                Play the chords
+              </MenuItem>
+              <MenuItem icon={Guitar} onSelect={() => setShowVoicingsPanel(true)}>
+                Shapes by section
+              </MenuItem>
+            </MenuGroup>
+            <MenuGroup label='Share'>
+              <MenuItem icon={Share2} onSelect={handleShare}>
+                Share a link
+              </MenuItem>
+              <MenuItem icon={FileDown} onSelect={handleExportPDF}>
+                Save as PDF
+              </MenuItem>
+              <MenuItem icon={FileText} onSelect={handleExportDocx}>
+                Save as Word
+              </MenuItem>
+              <MenuItem icon={Copy} onSelect={handleCopy}>
+                Copy chord sheet
+              </MenuItem>
+            </MenuGroup>
+            <MenuGroup label='Song'>
+              {canEdit && (
+                <>
+                  <MenuItem icon={Edit3} onSelect={() => setIsEditing(true)}>
+                    Edit song
+                  </MenuItem>
+                  <MenuItem icon={ListOrdered} onSelect={() => setShowArrangement(true)}>
+                    Rearrange sections
+                  </MenuItem>
+                  <MenuItem icon={KeyRound} onSelect={handleRedetectKey}>
+                    Detect key again
+                  </MenuItem>
+                </>
+              )}
+              <MenuItem icon={RefreshCw} onSelect={reload}>
+                Refresh
+              </MenuItem>
+            </MenuGroup>
+            {canDelete && (
+              <MenuGroup label='Delete'>
+                <MenuItem icon={Trash2} danger onSelect={() => setDeleteModal(true)}>
+                  Delete song
+                </MenuItem>
+              </MenuGroup>
+            )}
+          </Menu>
         </div>
       </div>
 
@@ -739,12 +633,9 @@ export default function SongView() {
           onChange={handleTransposeChange}
           nashville={nashville}
           onToggleNashville={() => setNashville(cycleNashville)}
-          voicings={voicingsInline}
-          onToggleVoicings={() => setVoicingsInline((v) => !v)}
-          voicingPreset={voicingPreset}
-          onCyclePreset={(dir) =>
-            setVoicingPreset((i) => (i + dir + PRESETS.length) % PRESETS.length)
-          }
+          play={play}
+          onPlay={setPlay}
+          onOpenVoicings={() => setShowVoicingsPanel(true)}
         />
       </div>
 
@@ -823,9 +714,20 @@ export default function SongView() {
       {showFontPanel && (
         <div className='no-print flex flex-wrap items-center gap-4 px-3 py-2.5 bg-[var(--color-bg-warm)] border border-[var(--color-border)] rounded-lg'>
           <div className='flex items-center gap-2'>
-            <span className='text-xs text-[var(--color-ink-muted)] uppercase tracking-wide'>
-              Font
-            </span>
+            <span className='text-sm text-[var(--color-ink-soft)]'>Columns</span>
+            <Segmented
+              label='Columns'
+              options={[
+                { id: "auto", label: "Auto" },
+                { id: false, label: "One" },
+                { id: true, label: "Two" },
+              ]}
+              value={twoColumn}
+              onChange={setTwoColumn}
+            />
+          </div>
+          <div className='flex items-center gap-2'>
+            <span className='text-sm text-[var(--color-ink-soft)]'>Font</span>
             <Select
               className='w-44 h-7 text-xs'
               value={fontFamily}
@@ -839,9 +741,7 @@ export default function SongView() {
             </Select>
           </div>
           <div className='flex items-center gap-2'>
-            <span className='text-xs text-[var(--color-ink-muted)] uppercase tracking-wide'>
-              Size
-            </span>
+            <span className='text-sm text-[var(--color-ink-soft)]'>Size</span>
             <div className='flex items-center gap-1'>
               <Button
                 variant='secondary'
@@ -864,6 +764,9 @@ export default function SongView() {
               </Button>
             </div>
           </div>
+          <Button variant='ghost' size='sm' className='ml-auto' onClick={() => setShowFontPanel(false)}>
+            Done
+          </Button>
         </div>
       )}
 
@@ -872,8 +775,8 @@ export default function SongView() {
         <div className='no-print flex items-center justify-between gap-3 px-3 py-2 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg'>
           <span className='text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5'>
             <AlertTriangle size={12} />
-            Some lines have uncertain classification, hover to fix each, or
-            accept all.
+            Not sure if some lines are chords or lyrics. Fix them on the chart,
+            or accept them all.
           </span>
           <Button
             variant='secondary'
@@ -886,23 +789,39 @@ export default function SongView() {
       )}
 
       {/* ── Chord Sheet ───────────────────────────────────────────── */}
+      <div className={guideBeside ? "lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6 lg:items-start" : ""}>
+      {guideBeside && (
+        <aside
+          aria-label='Play style notes'
+          className='no-print mb-4 lg:mb-0 lg:order-2 lg:sticky lg:top-20 max-h-[45vh] lg:max-h-[calc(100vh-6rem)] overflow-y-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-4'
+        >
+          <PlayStyleGuide
+            song={song}
+            styleId={play.style}
+            semitones={shapeSemitones}
+            targetKey={shapeKey}
+            bpm={song.bpm}
+            onClose={() => setPlay({ notes: "off" })}
+          />
+        </aside>
+      )}
       <ChordSheetPage
         song={song}
         semitones={shapeSemitones}
         targetKey={shapeKey}
         twoColumn={twoColumn}
-        onTwoColumnChange={setTwoColumn}
         printRef={printRef}
         fontSize={fontSize}
-        onReload={reload}
         onLineTypeOverride={canEdit ? handleLineTypeOverride : null}
         onChordClick={setActiveVoicingChord}
         nashville={nashville}
-        voicings={voicingsInline}
-        voicingPreset={voicingPreset}
+        voicings={play.on && play.shapes}
+        voicingStyle={play.style}
+        sectionNotes={sectionNotes}
         voicingStore={song.inline_voicings || null}
         onSaveVoicings={canEdit ? handleSaveVoicings : null}
       />
+      </div>
 
       {showArrangement && (
         <ArrangementEditor
@@ -934,6 +853,7 @@ export default function SongView() {
             song={song}
             semitones={transpose.semitones}
             displayKey={displayKey}
+            bpm={song.bpm}
             onClose={() => setStageEg(false)}
           />
         </div>
@@ -951,6 +871,8 @@ export default function SongView() {
 
       <VoicingDrawer
         chord={activeVoicingChord}
+        songKey={shapeKey}
+        style={play.style}
         onClose={() => setActiveVoicingChord(null)}
       />
       {showVoicingsPanel && (
@@ -958,6 +880,8 @@ export default function SongView() {
           song={song}
           semitones={shapeSemitones}
           targetKey={shapeKey}
+          style={play.style}
+          onStyleChange={(style) => setPlay({ style })}
           onClose={() => setShowVoicingsPanel(false)}
         />
       )}
@@ -1325,8 +1249,8 @@ function EditSongModal({ song, onSave, onClose }) {
 }
 
 // ─── ChordSheetPage ────────────────────────────────────────────────────────
-// Renders the chord sheet in an A4-proportioned container.
-// Auto-detects overflow and switches to 2-column when content is tall.
+// The chord sheet. On "auto" it goes to two columns when the song would not fit
+// one printed page in one column.
 // twoColumn: 'auto' | true | false
 
 function ChordSheetPage({
@@ -1336,14 +1260,14 @@ function ChordSheetPage({
   twoColumn,
   printRef,
   fontSize = 14,
-  onReload,
   onLineTypeOverride,
   onChordClick,
   nashville = false,
   voicings = false,
-  voicingPreset = 0,
+  voicingStyle,
   voicingStore = null,
   onSaveVoicings = null,
+  sectionNotes = null,
 }) {
   const measureRef = React.useRef(null);
   const [isOverflowing, setIsOverflowing] = React.useState(false);
@@ -1366,38 +1290,7 @@ function ChordSheetPage({
       ref={printRef}
       className='relative border border-[var(--color-border)] rounded-lg bg-[var(--color-bg)] overflow-hidden'
     >
-      {/* Page header strip */}
-      <div className='flex items-center justify-between px-5 py-2 border-b border-[var(--color-border)] bg-[var(--color-bg-warm)] no-print'>
-        <span className='text-[10px] font-mono text-[var(--color-ink-muted)] uppercase tracking-widest'>
-          {effectiveTwoCol ? "2 col" : "1 col"}
-          {twoColumn === "auto" && (
-            <span className='ml-1 opacity-60'>· auto</span>
-          )}
-          {isOverflowing && twoColumn === "auto" && (
-            <span className='ml-2 opacity-60 normal-case tracking-normal'>
-              exceeds one page
-            </span>
-          )}
-        </span>
-        <Tooltip content='Force reload from server'>
-          <Button
-            variant='ghost'
-            size='icon-sm'
-            onClick={onReload}
-            title='Force reload'
-          >
-            <RefreshCw size={11} />
-          </Button>
-        </Tooltip>
-      </div>
-
-      {/* A4-proportioned content area */}
-      <div
-        className='p-8'
-        style={{
-          minHeight: `${A4_CONTENT_HEIGHT}px`,
-        }}
-      >
+      <div className='p-4 sm:p-8'>
         <SongRenderer
           parsedContent={song.parsed_content}
           semitones={semitones}
@@ -1408,9 +1301,10 @@ function ChordSheetPage({
           onChordClick={onChordClick}
           nashville={nashville}
           voicings={voicings}
-          voicingPreset={voicingPreset}
+          voicingStyle={voicingStyle}
           voicingStore={voicingStore}
           onSaveVoicings={onSaveVoicings}
+          sectionNotes={sectionNotes}
         />
       </div>
 
@@ -1427,7 +1321,7 @@ function ChordSheetPage({
           width: "100%",
         }}
       >
-        <div ref={measureRef} className='p-8'>
+        <div ref={measureRef} className='p-4 sm:p-8'>
           <SongRenderer
             parsedContent={song.parsed_content}
             semitones={semitones}

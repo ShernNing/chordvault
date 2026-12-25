@@ -1,17 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Guitar, Eye, Type, LayoutGrid, Search, Star, Zap, ListTree, Sparkles, Hash, GitCompare, Wrench, GraduationCap } from 'lucide-react'
+import { Search, Star, SlidersHorizontal } from 'lucide-react'
 import VoicingGrid from '../components/voicings/VoicingGrid'
-import ProgressionStrip from '../components/voicings/ProgressionStrip'
 import ProgressionsLibrary from '../components/voicings/ProgressionsLibrary'
-import CapoHelper from '../components/voicings/CapoHelper'
-import CompareView from '../components/voicings/CompareView'
 import PracticeMode from '../components/voicings/PracticeMode'
 import VoicingEditor from '../components/voicings/VoicingEditor'
 import AudioControls from '../components/voicings/AudioControls'
-import { VOICINGS, VOICINGS_BY_CHORD, PROGRESSION_SETS, CHORD_ROOTS_IN_G } from '../lib/voicings/catalog'
+import { VOICINGS_BY_CHORD, CHORD_ROOTS_IN_G } from '../lib/voicings/catalog'
 import { transposeChordName } from '../lib/voicings/transpose'
 import { diatonicInfo } from '../lib/voicings/diatonic'
 import { keyPrefersFlats } from '../lib/voicings/notes'
+import { Button, Select } from '../components/ui'
+import { Segmented } from '../components/ui/Menu'
 import { useLocalStorage, useTheme } from '../lib/hooks'
 import { useFavorites } from '../lib/voicings/favorites'
 import { useUserVoicings } from '../lib/voicings/userVoicings'
@@ -20,20 +19,18 @@ import { DEFAULT_AUDIO_OPTIONS } from '../lib/voicings/audio'
 const KEY_OPTIONS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 
 const TABS = [
-  { id: 'library',     label: 'Library',      icon: ListTree },
-  { id: 'progressions', label: 'Progressions', icon: Sparkles },
-  { id: 'capo',         label: 'Capo',         icon: Hash },
-  { id: 'compare',      label: 'Compare',      icon: GitCompare },
-  { id: 'practice',     label: 'Practice',     icon: GraduationCap },
-  { id: 'custom',       label: 'Custom',       icon: Wrench },
+  { id: 'progressions', label: 'Progressions' },
+  { id: 'library',      label: 'All shapes' },
+  { id: 'practice',     label: 'Flashcards' },
+  { id: 'custom',       label: 'My shapes' },
 ]
 
 export default function ChordVoicings() {
   const { isStage } = useTheme()
-  const [tab, setTab] = useLocalStorage('chordvault-voicings-tab', 'library')
+  const [savedTab, setTab] = useLocalStorage('chordvault-voicings-tab', 'progressions')
+  const tab = TABS.some(t => t.id === savedTab) ? savedTab : 'progressions'
 
   const [displayKey, setDisplayKey] = useLocalStorage('chordvault-voicings-key', 'G')
-  const [view, setView] = useLocalStorage('chordvault-voicings-view', 'chord')
   const [displayMode, setDisplayMode] = useLocalStorage('chordvault-voicings-display', 'both')
 
   const [highlightRoot, setHighlightRoot] = useLocalStorage('chordvault-voicings-highlightroot', true)
@@ -46,7 +43,7 @@ export default function ChordVoicings() {
   const [powerOnly, setPowerOnly] = useState(false)
 
   const [audioOptions, setAudioOptions] = useLocalStorage('chordvault-voicings-audio', DEFAULT_AUDIO_OPTIONS)
-  const [showAudioPanel, setShowAudioPanel] = useState(false)
+  const [showOptions, setShowOptions] = useState(false)
 
   const [activeChord, setActiveChord] = useState(null)
 
@@ -101,34 +98,19 @@ export default function ChordVoicings() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6 flex flex-col gap-5">
-      {/* page header */}
-      <header className="flex items-center gap-3 border-b border-[var(--color-border)] pb-4">
-        <div className="w-9 h-9 rounded bg-[var(--color-bg-warm)] border border-[var(--color-border)] flex items-center justify-center">
-          <Guitar size={18} className="text-[var(--color-ink-soft)]" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <h1 className="font-display text-2xl text-[var(--color-ink)] leading-tight">Chord Voicings</h1>
-          <p className="text-xs text-[var(--color-ink-soft)]">
-            {VOICINGS.length} electric voicings · {userVoicings.length} custom · top-4 strings
-          </p>
-        </div>
-      </header>
+      <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-ink)]">Guitar shapes</h1>
 
-      {/* primary tabs */}
-      <nav className="flex flex-wrap gap-1 border-b border-[var(--color-border)] -mb-1">
-        {TABS.map(({ id, label, icon: Icon }) => (
+      <nav aria-label="Guitar shapes" className="flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] border-b border-[var(--color-border)]">
+        {TABS.map(({ id, label }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`
-              flex items-center gap-1.5 px-3 h-9 text-sm font-medium transition-colors
-              border-b-2 -mb-px
-              ${tab === id
-                ? 'border-[var(--color-accent)] text-[var(--color-ink)]'
-                : 'border-transparent text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'}
-            `}
+            aria-current={tab === id ? 'page' : undefined}
+            className={`px-3 h-10 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors ${tab === id
+              ? 'border-[var(--color-ink)] text-[var(--color-ink)]'
+              : 'border-transparent text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'}`}
           >
-            <Icon size={14} /> {label}
+            {label}
           </button>
         ))}
       </nav>
@@ -136,158 +118,63 @@ export default function ChordVoicings() {
       {/* ─────────── LIBRARY TAB ─────────── */}
       {tab === 'library' && (
         <>
-          {/* toolbar row 1 — search + key + view + display */}
-          <div className="flex flex-wrap items-end gap-3 bg-[var(--color-bg-warm)] border border-[var(--color-border)] rounded p-3">
-            <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
-              <label className="text-[10px] font-medium text-[var(--color-ink-soft)] uppercase tracking-wide">Search</label>
-              <div className="relative">
-                <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-ink-muted)]" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="name, tag, shape…"
-                  className="w-full h-8 pl-8 pr-2 text-sm rounded bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)]"
-                />
-              </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px] max-w-md">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-ink-muted)]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search shapes"
+                placeholder="Search by name or tag"
+                className="w-full h-9 pl-9 pr-2 text-sm rounded bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)]"
+              />
             </div>
+            <Select
+              aria-label="Key"
+              className="w-24"
+              value={displayKey}
+              onChange={(e) => { setDisplayKey(e.target.value); setActiveChord(null) }}
+            >
+              {KEY_OPTIONS.map(k => <option key={k} value={k}>Key {k}</option>)}
+            </Select>
+            <Button variant={favoritesOnly ? 'primary' : 'secondary'} aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(f => !f)}>
+              <Star size={14} fill={favoritesOnly ? 'currentColor' : 'none'} /> Favourites
+            </Button>
+            <Button variant={showOptions ? 'primary' : 'secondary'} aria-expanded={showOptions} onClick={() => setShowOptions(p => !p)}>
+              <SlidersHorizontal size={14} /> Options
+            </Button>
+          </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-medium text-[var(--color-ink-soft)] uppercase tracking-wide">Key</label>
-              <select
-                value={displayKey}
-                onChange={(e) => { setDisplayKey(e.target.value); setActiveChord(null) }}
-                className="h-8 px-2 text-sm rounded bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-ink)]"
-              >
-                {KEY_OPTIONS.map(k => <option key={k} value={k}>{k}</option>)}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-medium text-[var(--color-ink-soft)] uppercase tracking-wide">View</label>
-              <div className="inline-flex rounded border border-[var(--color-border)] overflow-hidden">
-                {['chord', 'progression'].map((v, i) => (
-                  <button
-                    key={v}
-                    onClick={() => setView(v)}
-                    className={`h-8 px-3 text-xs font-medium transition-colors ${i > 0 ? 'border-l border-[var(--color-border)]' : ''} ${
-                      view === v ? 'bg-[var(--color-accent)] text-black' : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                    }`}
-                  >{v === 'chord' ? 'By Chord' : 'By Progression'}</button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-medium text-[var(--color-ink-soft)] uppercase tracking-wide">Display</label>
-              <div className="inline-flex rounded border border-[var(--color-border)] overflow-hidden">
+          {showOptions && (
+            <div className="flex flex-col gap-4 border border-[var(--color-border)] rounded-lg p-4">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-[var(--color-ink-soft)]">
+                <span className="flex items-center gap-2">Difficulty
+                  <Segmented label="Difficulty" value={difficulty} onChange={setDifficulty}
+                    options={[{ id: 'all', label: 'All' }, { id: 'easy', label: 'Easy' }, { id: 'medium', label: 'Medium' }, { id: 'hard', label: 'Hard' }]} />
+                </span>
+                <span className="flex items-center gap-2">Show as
+                  <Segmented label="Show as" value={displayMode} onChange={setDisplayMode}
+                    options={[{ id: 'svg', label: 'Diagram' }, { id: 'text', label: 'Text' }, { id: 'both', label: 'Both' }]} />
+                </span>
+                <span className="flex items-center gap-2">On the dots
+                  <Segmented label="On the dots" value={dotLabels} onChange={setDotLabels}
+                    options={[{ id: 'fret', label: 'Frets' }, { id: 'interval', label: 'Intervals' }, { id: 'none', label: 'Nothing' }]} />
+                </span>
                 {[
-                  { id: 'svg',  icon: Eye },
-                  { id: 'text', icon: Type },
-                  { id: 'both', icon: LayoutGrid },
-                ].map(({ id, icon: Icon }, idx) => (
-                  <button
-                    key={id}
-                    onClick={() => setDisplayMode(id)}
-                    className={`h-8 px-2 transition-colors ${idx > 0 ? 'border-l border-[var(--color-border)]' : ''} ${
-                      displayMode === id ? 'bg-[var(--color-accent)] text-black' : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                    }`}
-                  ><Icon size={14} /></button>
+                  ['Power chords only', powerOnly, setPowerOnly],
+                  ['Highlight root', highlightRoot, setHighlightRoot],
+                  ['Other names', showEnharmonic, setShowEnharmonic],
+                ].map(([label, on, set]) => (
+                  <label key={label} className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={on} onChange={e => set(e.target.checked)} className="w-4 h-4 accent-[var(--color-ink)]" />
+                    {label}
+                  </label>
                 ))}
               </div>
-            </div>
-          </div>
-
-          {/* toolbar row 2 — filters */}
-          <div className="flex flex-wrap items-center gap-3 px-1">
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-medium text-[var(--color-ink-soft)] uppercase tracking-wide">Difficulty</label>
-              <div className="inline-flex rounded border border-[var(--color-border)] overflow-hidden">
-                {['all', 'easy', 'medium', 'hard'].map((d, i) => (
-                  <button
-                    key={d}
-                    onClick={() => setDifficulty(d)}
-                    className={`h-7 px-2 text-xs capitalize transition-colors ${i > 0 ? 'border-l border-[var(--color-border)]' : ''} ${
-                      difficulty === d ? 'bg-[var(--color-accent)] text-black' : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                    }`}
-                  >{d}</button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              onClick={() => setFavoritesOnly(f => !f)}
-              className={`flex items-center gap-1.5 h-7 px-3 text-xs rounded border transition-colors ${
-                favoritesOnly
-                  ? 'bg-[var(--color-accent)] text-black border-[var(--color-accent)]'
-                  : 'bg-[var(--color-bg)] border-[var(--color-border)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-              }`}
-            >
-              <Star size={12} fill={favoritesOnly ? 'currentColor' : 'none'} />
-              Favorites only · {favoriteIds.length}
-            </button>
-
-            <button
-              onClick={() => setPowerOnly(p => !p)}
-              title="Show only root–5th–octave shell (power) voicings"
-              className={`flex items-center gap-1.5 h-7 px-3 text-xs rounded border transition-colors ${
-                powerOnly
-                  ? 'bg-[var(--color-accent)] text-black border-[var(--color-accent)]'
-                  : 'bg-[var(--color-bg)] border-[var(--color-border)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
-              }`}
-            >
-              <Zap size={12} fill={powerOnly ? 'currentColor' : 'none'} />
-              Power (5) only
-            </button>
-
-            <button
-              onClick={() => setHighlightRoot(r => !r)}
-              className={`h-7 px-3 text-xs rounded border transition-colors ${
-                highlightRoot ? 'bg-[var(--color-accent)] text-black border-[var(--color-accent)]'
-                              : 'bg-[var(--color-bg)] border-[var(--color-border)] text-[var(--color-ink-soft)]'
-              }`}
-            >Highlight root</button>
-
-            <div className="inline-flex rounded border border-[var(--color-border)] overflow-hidden">
-              {[
-                { id: 'fret',     label: 'Frets' },
-                { id: 'interval', label: 'Intervals' },
-                { id: 'none',     label: 'Plain' },
-              ].map(({ id, label }, idx) => (
-                <button
-                  key={id}
-                  onClick={() => setDotLabels(id)}
-                  className={`h-7 px-2 text-xs transition-colors ${idx > 0 ? 'border-l border-[var(--color-border)]' : ''} ${
-                    dotLabels === id ? 'bg-[var(--color-accent)] text-black' : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
-                  }`}
-                >{label}</button>
-              ))}
-            </div>
-
-            <button
-              onClick={() => setShowEnharmonic(s => !s)}
-              className={`h-7 px-3 text-xs rounded border transition-colors ${
-                showEnharmonic ? 'bg-[var(--color-accent)] text-black border-[var(--color-accent)]'
-                               : 'bg-[var(--color-bg)] border-[var(--color-border)] text-[var(--color-ink-soft)]'
-              }`}
-            >Show enharmonics</button>
-
-            <button
-              onClick={() => setShowAudioPanel(p => !p)}
-              className={`h-7 px-3 text-xs rounded border transition-colors ${
-                showAudioPanel ? 'bg-[var(--color-accent)] text-black border-[var(--color-accent)]'
-                               : 'bg-[var(--color-bg)] border-[var(--color-border)] text-[var(--color-ink-soft)]'
-              }`}
-            >Audio…</button>
-          </div>
-
-          {showAudioPanel && (
-            <div className="bg-[var(--color-bg-warm)] border border-[var(--color-border)] rounded p-3">
               <AudioControls value={audioOptions} onChange={setAudioOptions} />
             </div>
           )}
 
-          {view === 'chord' && (
-            <>
               {/* chord chips */}
               <div className="flex flex-wrap gap-2">
                 <button
@@ -318,7 +205,7 @@ export default function ChordVoicings() {
                 ))}
               </div>
               <p className="-mt-1 text-[11px] text-[var(--color-ink-muted)]">
-                Chords shown at their real names. Highlighted = diatonic to key of {displayKey}.
+                Highlighted chords belong to the key of {displayKey}.
               </p>
 
               <div className="flex flex-col gap-8">
@@ -330,7 +217,7 @@ export default function ChordVoicings() {
                   if (powerOnly && !voicings.some(v => (v.tags || []).includes('power'))) return null
                   return (
                     <section key={rootChord} className="flex flex-col gap-3">
-                      <h2 className="font-display text-xl text-[var(--color-ink)] border-b border-[var(--color-border)] pb-1 flex items-baseline gap-2">
+                      <h2 className="text-lg font-semibold text-[var(--color-ink)] flex items-baseline gap-2">
                         {label}
                         {roman && <span className="font-sans text-xs text-[var(--color-accent-text)]">{roman} · key of {displayKey}</span>}
                       </h2>
@@ -355,28 +242,11 @@ export default function ChordVoicings() {
                   )
                 })}
               </div>
-            </>
-          )}
-
-          {view === 'progression' && (
-            <div className="flex flex-col gap-8">
-              {PROGRESSION_SETS.map(set => (
-                <ProgressionStrip
-                  key={set.id}
-                  set={set}
-                  displayKey={displayKey}
-                  displayMode={displayMode}
-                />
-              ))}
-            </div>
-          )}
         </>
       )}
 
       {/* ─────────── OTHER TABS ─────────── */}
-      {tab === 'progressions' && <ProgressionsLibrary displayMode={displayMode} highlightRoot={highlightRoot} />}
-      {tab === 'capo'         && <CapoHelper displayMode={displayMode} />}
-      {tab === 'compare'      && <CompareView />}
+      {tab === 'progressions' && <ProgressionsLibrary />}
       {tab === 'practice'     && <PracticeMode />}
       {tab === 'custom'       && <VoicingEditor />}
     </div>

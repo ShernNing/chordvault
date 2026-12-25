@@ -50,80 +50,31 @@ function parseRoman(s) {
   return map[s.toLowerCase()] ?? null
 }
 
-// Predefined progressions.
+// The moves worship songs lean on, and where each one tends to sit. A slash is
+// a bass note by scale degree: V/7 in G is D/F#.
 export const PROGRESSIONS = [
-  {
-    id: 'pop',
-    label: 'I – V – vi – IV (Pop)',
-    description: 'The defining pop progression. Used in "Don\'t Stop Believing", "Let it Be", thousands of songs.',
-    degrees: ['I', 'V', 'vi', 'IV'],
-    mode: 'major',
-  },
-  {
-    id: 'pop2',
-    label: 'vi – IV – I – V',
-    description: '"Sensitive female" progression — emotional and uplifting.',
-    degrees: ['vi', 'IV', 'I', 'V'],
-    mode: 'major',
-  },
-  {
-    id: 'doowop',
-    label: 'I – vi – IV – V (50s/Doo-wop)',
-    description: 'Classic 1950s ballad pattern.',
-    degrees: ['I', 'vi', 'IV', 'V'],
-    mode: 'major',
-  },
-  {
-    id: 'canon',
-    label: 'I – V – vi – iii – IV – I – IV – V (Canon)',
-    description: 'Pachelbel\'s Canon — the most popular classical progression in pop music.',
-    degrees: ['I', 'V', 'vi', 'iii', 'IV', 'I', 'IV', 'V'],
-    mode: 'major',
-  },
-  {
-    id: 'jazz251',
-    label: 'ii – V – I (Jazz)',
-    description: 'The fundamental jazz cadence. Try ii7, V7, Imaj7 for full color.',
-    degrees: ['ii7', 'V7', 'Imaj7'],
-    mode: 'major',
-  },
-  {
-    id: 'blues12',
-    label: '12-bar Blues (I7 – IV7 – V7)',
-    description: 'I7 (4 bars) → IV7 (2) → I7 (2) → V7 (1) → IV7 (1) → I7 (2). Use dominant 7ths.',
-    degrees: ['I7', 'I7', 'I7', 'I7', 'IV7', 'IV7', 'I7', 'I7', 'V7', 'IV7', 'I7', 'V7'],
-    mode: 'major',
-  },
-  {
-    id: 'minor-i-vi-iv-v',
-    label: 'i – VI – III – VII (Andalusian)',
-    description: 'Spanish/flamenco descent — moody and dramatic.',
-    degrees: ['i', 'VII', 'VI', 'V'],
-    mode: 'minor',
-  },
-  {
-    id: 'minor-pop',
-    label: 'i – VII – VI – VII (Minor pop)',
-    description: 'Common in modern minor-key pop and rock.',
-    degrees: ['i', 'VII', 'VI', 'VII'],
-    mode: 'minor',
-  },
-  {
-    id: 'jazz251m',
-    label: 'iiø – V7 – i (Minor 2-5-1)',
-    description: 'The minor-key jazz cadence — uses half-diminished ii.',
-    degrees: ['iiø', 'V7', 'i'],
-    mode: 'minor',
-  },
+  { id: 'pop', mode: 'major', label: '1 5 6 4', description: 'The everyday chorus loop. Strong and easy to sing over.', degrees: ['I', 'V', 'vi', 'IV'] },
+  { id: 'pop2', mode: 'major', label: '6 4 1 5', description: 'Same chords starting on the minor. Suits a verse or a building bridge.', degrees: ['vi', 'IV', 'I', 'V'] },
+  { id: 'four-start', mode: 'major', label: '4 1 5 6', description: 'Starts away from home, so it keeps moving. Good for a bridge that repeats.', degrees: ['IV', 'I', 'V', 'vi'] },
+  { id: 'four-five-six', mode: 'major', label: '4 5 6 1/3', description: 'Climbs step by step. A natural lift into a chorus.', degrees: ['IV', 'V', 'vi', 'I/3'] },
+  { id: 'walkdown', mode: 'major', label: '1 5/7 6 4', description: 'The bass walks down under a held top note. Gentle verses.', degrees: ['I', 'V/7', 'vi', 'IV'] },
+  { id: 'prayer', mode: 'major', label: '1 4', description: 'Two chords, back and forth. Under prayer, a reading or free worship.', degrees: ['I', 'IV'] },
+  { id: 'free', mode: 'major', label: '6 5/7 1 4', description: 'Turns slowly without landing hard. Room to sing freely over.', degrees: ['vi', 'V/7', 'I', 'IV'] },
+  { id: 'two-start', mode: 'major', label: '2 4 1 5', description: 'Soft and open. Works for a reflective pre-chorus.', degrees: ['ii', 'IV', 'I', 'V'] },
+  { id: 'doowop', mode: 'major', label: '1 6 4 5', description: 'A classic ballad shape that always wants to come home.', degrees: ['I', 'vi', 'IV', 'V'] },
+  { id: 'canon', mode: 'major', label: '1 5 6 3 4 1 4 5', description: 'A long hymn-like line. Practise keeping the top note smooth.', degrees: ['I', 'V', 'vi', 'iii', 'IV', 'I', 'IV', 'V'] },
+  { id: 'ending', mode: 'major', label: '4 5sus 5 1', description: 'The ending: hold the sus, let it fall, then rest.', degrees: ['IV', 'Vsus4', 'V', 'I'] },
+  { id: 'minor-pop', mode: 'minor', label: '1 7 6 7', description: 'Steady and driving. Declaration songs in a minor key.', degrees: ['i', 'VII', 'VI', 'VII'] },
+  { id: 'minor-lift', mode: 'minor', label: '1 6 3 7', description: 'Minor start that opens into the major. Big bridges.', degrees: ['i', 'VI', 'III', 'VII'] },
+  { id: 'minor-soft', mode: 'minor', label: '1 4 6 7', description: 'Darker and slower. Lament and confession.', degrees: ['i', 'iv', 'VI', 'VII'] },
 ]
 
 // For a progression + key, return the array of resolved chord names.
 export function resolveProgression(progression, keyName) {
   if (!progression || !keyName) return []
-  // Half-dim degree iiø → m7b5
   return progression.degrees.map(d => {
-    let deg = d
-    if (/ø/.test(deg)) deg = deg.replace('ø', 'm7b5')
-    return resolveDegree(deg, keyName)
+    const [deg, bass] = d.replace('ø', 'm7b5').split('/')
+    const chord = resolveDegree(deg, keyName)
+    return bass ? `${chord}/${resolveDegree(bass, keyName).match(/^[A-G][b#]?/)[0]}` : chord
   })
 }

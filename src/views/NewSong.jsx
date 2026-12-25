@@ -54,9 +54,9 @@ export default function NewSong() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [conflict, setConflict] = useState(null); // { importedSong, existingSong, resolution, newTitle, incomingEdits, existingEdits }
-  const fromListen = searchParams.get("from") === "listen";
+  const fromFind = searchParams.get("from") === "find";
   const fromTransposeMe =
-    !fromListen &&
+    !fromFind &&
     !!(searchParams.get("title") || searchParams.get("content"));
   const [titleAutoDetected, setTitleAutoDetected] = useState(false);
   const [artistAutoDetected, setArtistAutoDetected] = useState(false);
@@ -360,10 +360,9 @@ export default function NewSong() {
         </Button>
       </div>
 
-      {fromListen && (
+      {fromFind && (
         <p className='text-xs text-[var(--color-ink-soft)]'>
-          Title and artist filled in from the recording. Paste the chord sheet
-          below.
+          Title and artist filled in. Paste the chord sheet below.
         </p>
       )}
 

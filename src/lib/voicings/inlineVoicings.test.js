@@ -1,83 +1,69 @@
 import { describe, it, expect } from 'vitest'
-import { PRESETS } from './flow'
-import { collectChordSlots, buildInlineVoicings, cycleVoicing } from './inlineVoicings'
+import { buildInlineVoicings, comboKey, cycleVoicing, savedPicks, shiftStore, withPicks } from './inlineVoicings'
+import { fretKey } from './worship'
 
-// A minimal parsed_content: two chord lines, "G C" then "C".
 const content = [
-  { type: 'chord_line', tokens: [
-    { text: 'G', leadingSpaces: 0 },
-    { text: 'C', leadingSpaces: 3 },
-  ] },
+  { type: 'chord_line', tokens: [{ text: 'G' }, { text: 'C' }] },
   { type: 'lyric_line', text: 'hello there' },
-  { type: 'chord_line', tokens: [
-    { text: 'lol', leadingSpaces: 0 }, // not a chord — must be skipped
-    { text: 'C', leadingSpaces: 2 },
-  ] },
+  { type: 'chord_line', tokens: [{ text: 'lol' }, { text: 'C' }] },
 ]
-
-const AUTO = PRESETS[0]
-
-describe('collectChordSlots', () => {
-  it('collects chord tokens in reading order, skips non-chords, keys by line:token', () => {
-    const slots = collectChordSlots(content)
-    expect(slots).toEqual([
-      { key: '0:0', name: 'G' },
-      { key: '0:1', name: 'C' },
-      { key: '2:1', name: 'C' }, // token index 1 within its line, non-chord at 0 skipped
-    ])
-  })
-
-  it('does NOT collapse duplicate chords (per-occurrence)', () => {
-    const slots = collectChordSlots(content)
-    const cKeys = slots.filter(s => s.name === 'C').map(s => s.key)
-    expect(cKeys).toEqual(['0:1', '2:1'])
-  })
-
-  it('returns [] for non-array input', () => {
-    expect(collectChordSlots(null)).toEqual([])
-  })
-})
+const opts = { style: 'flow', key: 'G' }
 
 describe('buildInlineVoicings', () => {
-  it('returns a map keyed like the slots, with real frets for known chords', () => {
-    const map = buildInlineVoicings(content, AUTO)
-    const g = map.get('0:0')
-    expect(g).toBeTruthy()
-    expect(g.name).toBe('G')
-    expect(Array.isArray(g.frets)).toBe(true)
-    expect(g.frets).toHaveLength(6)
-    expect(map.get('2:1').name).toBe('C')
+  it('gives every chord on the chart a shape, by position', () => {
+    const map = buildInlineVoicings(content, opts)
+    expect([...map.keys()]).toEqual(['0:0', '0:1', '2:1'])
+    expect(map.get('0:0').name).toBe('G')
+    for (const v of map.values()) expect(v.frets).toHaveLength(6)
   })
 })
 
 describe('cycleVoicing', () => {
-  it('advances to a different voicing and wraps around', () => {
-    const map = buildInlineVoicings(content, AUTO)
-    const start = map.get('0:0')
-    const next = cycleVoicing(start, 'G', AUTO, 1)
-    expect(next).toBeTruthy()
-    expect(Array.isArray(next.frets)).toBe(true)
-    // Cycling forward then back returns an equivalent fret signature.
-    const back = cycleVoicing(next, 'G', AUTO, -1)
-    const sig = f => f.map(v => (v == null ? 'x' : v)).join('-')
-    expect(sig(back.frets)).toBe(sig(start.frets))
-  })
-
-  it('returns current unchanged when the chord has no catalog voicings', () => {
-    const cur = { name: 'Zzz', voicing: null, frets: null, displayedName: 'Zzz', offPreset: false }
-    expect(cycleVoicing(cur, 'Zzz', AUTO, 1)).toBe(cur)
-  })
-
-  it('cycles a plain major chord into same-root shell (power) voicings', () => {
-    const map = buildInlineVoicings(content, AUTO)
-    let cur = map.get('0:0') // default primary — a real G triad, never a shell
-    expect(cur.displayedName).toBe('G')
-    const names = new Set()
-    for (let i = 0; i < 20; i++) {
-      cur = cycleVoicing(cur, 'G', AUTO, 1)
-      names.add(cur.displayedName)
+  it('visits different shapes, wraps, and reverses', () => {
+    const start = buildInlineVoicings(content, opts).get('0:0')
+    const next = cycleVoicing(start, 'G', opts, 1)
+    expect(fretKey(next.frets)).not.toBe(fretKey(start.frets))
+    expect(next.name).toBe('G')
+    const seen = new Set()
+    let v = next
+    while (!seen.has(fretKey(v.frets))) {
+      seen.add(fretKey(v.frets))
+      v = cycleVoicing(v, 'G', opts, 1)
     }
-    // Shells are reachable by manual cycling, labeled honestly as G5.
-    expect(names.has('G5')).toBe(true)
+    expect(seen.size).toBeGreaterThan(3)
+    expect(cycleVoicing(cycleVoicing(next, 'G', opts, 1), 'G', opts, -1)).toEqual(next)
+  })
+  it('leaves an unreadable chord alone', () => {
+    expect(cycleVoicing(null, '???', opts, 1)).toBeNull()
+  })
+})
+
+describe('saved picks', () => {
+  const pick = (name) => ({ name, frets: [null, null, null, 4, 3, 3] })
+  const old = { '1:0': { '0:0': pick('G') }, '3:0': { '0:1': pick('C') }, '1:2': { '0:0': pick('A') } }
+
+  it('still shows picks saved under the old preset numbers', () => {
+    expect(savedPicks(old, 'flow', 0)).toEqual({ '0:0': pick('G'), '0:1': pick('C') })
+    expect(savedPicks(old, 'ring', 2)).toEqual({ '0:0': pick('A') })
+    // Old picks are full chords: not shown as two-note ambient, and not lost.
+    expect(savedPicks(old, 'ambient', 2)).toEqual({})
+    expect(withPicks(old, 'ambient', 2, { '0:0': pick('A') })).toMatchObject(old)
+    expect(savedPicks(old, 'flow', 5)).toEqual({})
+    expect(savedPicks(null, 'flow', 0)).toEqual({})
+  })
+  it('saving and resetting never delete older picks', () => {
+    const saved = withPicks(old, 'flow', 0, { '0:0': pick('G') })
+    expect(saved).toMatchObject(old)
+    expect(savedPicks(saved, 'flow', 0)).toEqual({ '0:0': pick('G') })
+    const reset = withPicks(saved, 'flow', 0, {})
+    expect(reset).toMatchObject(old)
+    expect(savedPicks(reset, 'flow', 0)).toEqual({})
+    expect(withPicks({ 'flow:0': {} }, 'flow', 0, {})).toEqual({})
+  })
+  it('follows the song when its key is saved', () => {
+    const moved = shiftStore({ ...old, 'flow:2': { '0:0': pick('A') } }, 2)
+    expect(moved[comboKey('flow', 0)]).toEqual({ '0:0': pick('A') })
+    expect(moved['1:0']).toEqual(old['1:2'])
+    expect(Object.keys(moved)).toHaveLength(4)
   })
 })

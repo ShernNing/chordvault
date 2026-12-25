@@ -10,7 +10,7 @@ import {
   Timer,
   Hash,
   Type,
-  Zap,
+  Guitar,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
@@ -34,6 +34,8 @@ import { cycleNashville, normalizeNashville } from "../../lib/nashville";
 import { estimateSongSeconds, formatDuration } from "../../lib/songDuration";
 import SongRenderer from "../song/SongRenderer";
 import EgStagePanel from "../song/EgStagePanel";
+import { usePlayStyle } from "../../lib/usePlayStyle";
+import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
 import { useSetlistEgParts, useSetlistPlayers, useSongBpm } from "../../lib/egHooks";
 import { Button, Tooltip, Badge } from "../ui";
@@ -82,6 +84,16 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
   const { players } = useSetlistPlayers(setlist?.id);
   const assignedPart =
     players.find((p) => userId && p.user_id === userId)?.part_name || null;
+
+  // Style notes chosen for the chart carry over to the stage.
+  const [play] = usePlayStyle();
+  const sectionNotes = useMemo(
+    () =>
+      play.on && play.notes === "chart"
+        ? chartNotes(song?.parsed_content, play.style)
+        : null,
+    [play, song?.parsed_content],
+  );
 
   // Keep the screen awake for the whole set; hide floating app chrome.
   useWakeLock(true);
@@ -288,7 +300,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
           </Button>
         </Tooltip>
 
-        <Tooltip content={egOpen ? "Hide electric part" : "Show electric part"}>
+        <Tooltip content={egOpen ? "Hide electric guitar" : "Show electric part and play style"}>
           <Button
             variant={egOpen ? "primary" : "ghost"}
             size='icon-sm'
@@ -297,7 +309,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
             aria-label='Electric guitar part'
             onClick={() => setEgOpen((v) => !v)}
           >
-            <Zap size={14} />
+            <Guitar size={14} />
           </Button>
         </Tooltip>
 
@@ -330,6 +342,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
             targetKey={shapeKey}
             fontSize={fontSize}
             nashville={nashville}
+            sectionNotes={sectionNotes}
           />
           {/* tail space so the last lines can scroll up into view */}
           <div className='h-[40vh]' />
@@ -347,6 +360,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
             }
             displayKey={displayKey}
             assignedPart={assignedPart}
+            bpm={song.bpm}
           />
         </aside>
       )}

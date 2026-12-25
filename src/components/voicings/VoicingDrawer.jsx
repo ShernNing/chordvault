@@ -1,130 +1,104 @@
 import { useEffect, useMemo } from 'react'
-import { X, Guitar } from 'lucide-react'
-import VoicingCard from './VoicingCard'
-import { voicingsForChord } from '../../lib/voicings/lookup'
-import { useTheme, useLocalStorage } from '../../lib/hooks'
+import { X } from 'lucide-react'
+import ShapeCard from './ShapeCard'
+import { VOICINGS_BY_CHORD } from '../../lib/voicings/catalog'
+import { fretKey, noteRoles, rankShapes, soundingName } from '../../lib/voicings/worship'
 import { useFavorites } from '../../lib/voicings/favorites'
-import { Reveal } from '../../lib/motion'
+import { useUserVoicings } from '../../lib/voicings/userVoicings'
 import { useDialogA11y } from '../../lib/useDialogA11y'
+import { Button } from '../ui'
+
+const PER_GROUP = 6
 
 /**
- * Right-side slide-in drawer showing voicings for a clicked chord.
- *
- * Props:
- *   chord       string e.g. "Bm7" — null = closed
- *   onClose     handler
- *   displayMode 'svg' | 'text' | 'both'
- *   prevFrets   optional — frets of the previous chord for voice-leading halos
+ * Shapes for one tapped chord, best first. `songKey` decides which colours fit;
+ * the player's current play `style` leads.
  */
-export default function VoicingDrawer({ chord, onClose, displayMode = 'both', prevFrets = null }) {
+export default function VoicingDrawer({ chord, songKey = null, style = null, onClose }) {
   const open = !!chord
-  const { isStage } = useTheme()
-  const [highlightRoot] = useLocalStorage('chordvault-voicings-highlightroot', true)
-  const [dotLabels] = useLocalStorage('chordvault-voicings-dotlabels', 'fret')
-  const { has: isFav } = useFavorites()
-
-  // Focus trap + Escape + focus restore while open.
   const dialogRef = useDialogA11y({ open, onClose })
+  const { has: isFav } = useFavorites()
+  const { list: userVoicings } = useUserVoicings()
 
   useEffect(() => {
-    if (!open) return
+    if (!open) return undefined
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = prev }
   }, [open])
 
-  const items = useMemo(() => chord ? voicingsForChord(chord) : [], [chord])
-  const displayKey = useMemo(() => {
-    if (!chord) return 'G'
-    const m = chord.match(/^([A-G][b#]?)/)
-    return m ? m[1] : 'G'
-  }, [chord])
-
-  // Sort: favorites first, then easy → hard.
-  const sortedItems = useMemo(() => {
-    return [...items].sort((a, b) => {
-      const fa = isFav(a.voicing.id), fb = isFav(b.voicing.id)
-      if (fa !== fb) return fa ? -1 : 1
-      return 0
-    })
-  }, [items, isFav])
+  const groups = useMemo(() => {
+    if (!chord) return []
+    const seen = new Set()
+    const take = (list) => list.filter((c) => !seen.has(fretKey(c.frets)) && seen.add(fretKey(c.frets))).slice(0, PER_GROUP)
+    const ranked = (style) => rankShapes(chord, { style, key: songKey })
+    const yours = [
+      ...userVoicings.filter((v) => v.rootChord === chord),
+      ...(VOICINGS_BY_CHORD[chord] || []).filter((v) => isFav(v.id)),
+    ].map((v) => ({ frets: v.frets, name: v.displayName }))
+    return [
+      { label: 'Yours', items: take(yours) },
+      ...[
+        { id: 'ambient', label: 'Ambient, two notes', items: ranked('ambient').map((c) => ({ ...c, tones: noteRoles(chord, c.frets) })) },
+        { id: 'ring', label: `Colours that ring in ${songKey}`, items: ranked('ring').filter((c) => c.colour) },
+        { id: 'flow', label: 'Full chord', items: ranked('flow') },
+        { id: 'rhythm', label: 'Low rhythm', items: ranked('rhythm') },
+      ]
+        .sort((a, b) => (b.id === style) - (a.id === style))
+        .map((g) => ({ ...g, items: take(g.items) })),
+    ].filter((g) => g.items.length)
+  }, [chord, songKey, style, userVoicings, isFav])
 
   return (
     <>
       <div
-        className={`
-          fixed inset-0 z-[45] bg-black/30 transition-opacity duration-200 no-print
-          ${open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
-        `}
+        className={`fixed inset-0 z-[45] bg-black/30 transition-opacity duration-200 no-print ${
+          open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
         onClick={onClose}
-        aria-hidden="true"
+        aria-hidden='true'
       />
-
       {/* Always mounted (it slides): when closed it must be out of the tab
           order and the accessibility tree, not an off-screen modal. */}
       <aside
-        className={`
-          fixed top-0 right-0 bottom-0 z-50 safe-top safe-bottom
-          ${isStage ? 'w-[min(560px,98vw)]' : 'w-[min(420px,92vw)]'}
-          bg-[var(--color-bg)] border-l border-[var(--color-border)]
-          shadow-xl no-print
-          transition-transform duration-200 ease-out
-          ${open ? 'translate-x-0' : 'translate-x-full'}
-          flex flex-col
-        `}
+        className={`fixed top-0 right-0 bottom-0 z-50 safe-top safe-bottom w-[min(440px,94vw)] bg-[var(--color-bg)] border-l border-[var(--color-border)] shadow-xl no-print transition-transform duration-200 ease-out flex flex-col ${
+          open ? 'translate-x-0' : 'translate-x-full'
+        }`}
         ref={dialogRef}
-        role="dialog"
+        role='dialog'
         aria-modal={open ? 'true' : undefined}
         aria-hidden={open ? undefined : 'true'}
         inert={open ? undefined : ''}
-        aria-label={`Voicings for ${chord || ''}`}
+        aria-label={`Shapes for ${chord || ''}`}
       >
-        <header className="flex items-center justify-between gap-3 px-4 h-12 border-b border-[var(--color-border)]">
-          <div className="flex items-center gap-2 min-w-0">
-            <Guitar size={isStage ? 20 : 16} className="text-[var(--color-ink-soft)] shrink-0" />
-            <div className="flex flex-col min-w-0">
-              <span className={`font-display leading-tight text-[var(--color-ink)] truncate ${isStage ? 'text-2xl' : 'text-lg'}`}>
-                {chord || '—'}
-              </span>
-              <span className="text-[10px] text-[var(--color-ink-muted)]">
-                {items.length} voicing{items.length === 1 ? '' : 's'}
-                {prevFrets ? ' · voice-led from previous chord' : ''}
-              </span>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded flex items-center justify-center text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:bg-[var(--color-bg-warm)]"
-            aria-label="Close"
-          ><X size={16} /></button>
+        <header className='flex items-center justify-between gap-3 px-4 h-14 border-b border-[var(--color-border)] shrink-0'>
+          <h2 className='text-lg font-semibold text-[var(--color-ink)]'>{chord || ''}</h2>
+          <Button variant='ghost' size='icon-sm' hitArea onClick={onClose} aria-label='Close'>
+            <X size={16} />
+          </Button>
         </header>
-
-        <div className="flex-1 overflow-y-auto p-3">
-          {sortedItems.length === 0 ? (
-            <div className="text-sm text-[var(--color-ink-muted)] py-8 text-center">
-              No voicings found for this chord.
-            </div>
-          ) : (
-            <div className={`grid gap-3 ${isStage ? 'grid-cols-1' : 'grid-cols-2'}`}>
-              {sortedItems.map(({ voicing, frets, displayedName }, i) => (
-                <Reveal key={`${voicing.id}-${i}`} delay={Math.min(i, 10) * 0.04}>
-                  <VoicingCard
-                    voicing={{ ...voicing, displayName: displayedName }}
-                    displayedFrets={frets}
-                    displayKey={displayKey}
-                    displayMode={displayMode}
-                    highlightRoot={highlightRoot}
-                    dotLabels={dotLabels}
-                    compareFrets={i === 0 ? prevFrets : null}
-                    stageMode={isStage}
-                    showEnharmonic
-                    absolute
-                    animate
-                  />
-                </Reveal>
-              ))}
-            </div>
+        <div className='flex-1 overflow-y-auto p-4 space-y-6'>
+          {open && !groups.length && (
+            <p className='text-sm text-[var(--color-ink-muted)] py-8 text-center'>Can't read "{chord}" as a chord.</p>
           )}
+          {groups.map((g) => (
+            <section key={g.label}>
+              <h3 className='text-sm font-semibold text-[var(--color-ink)] mb-3'>{g.label}</h3>
+              <div className='grid grid-cols-3 gap-x-2 gap-y-4 justify-items-center'>
+                {g.items.map((c) => (
+                  <ShapeCard
+                    key={fretKey(c.frets)}
+                    name={c.name || soundingName(chord, c.colour)}
+                    written={c.name ? null : chord}
+                    frets={c.frets}
+                    colour={c.colour}
+                    tones={c.tones}
+                    width={118}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       </aside>
     </>

@@ -5,7 +5,7 @@ import {
   Trash2,
   Edit3,
   Check,
-  Zap,
+  Guitar,
   Archive,
   ArchiveRestore,
   RotateCcw,
@@ -16,7 +16,7 @@ import {
 import FretboardDiagram from "../voicings/FretboardDiagram";
 import { EntryBody, LickTabStrip, ToneNote } from "./EgEntryView";
 import LickRecorder from "./LickRecorder";
-import { voicingsForChord } from "../../lib/voicings/lookup";
+import { fretKey, rankShapes } from "../../lib/voicings/worship";
 import { transposeKey } from "../../lib/transposition";
 import {
   STRING_LABELS,
@@ -41,8 +41,9 @@ import {
   upsertEntry,
 } from "../../lib/egParts";
 import { pickPart } from "../../lib/egTab";
-import { SUGGEST_STYLES, suggestPart } from "../../lib/egSuggest";
+import { SUGGEST_PLANS, suggestPart } from "../../lib/egSuggest";
 import { useEgParts } from "../../lib/egHooks";
+import { usePlayStyle } from "../../lib/usePlayStyle";
 import { useLocalStorage } from "../../lib/hooks";
 import { useAuth } from "../../lib/AuthContext";
 import { useToast } from "../../lib/toast";
@@ -88,6 +89,10 @@ export default function ElectricGuitarNotesPanel({
   const { userId, canEditSong } = useAuth();
   const toast = useToast();
   const eg = useEgParts(song);
+  const [play] = usePlayStyle();
+  const plans = [...SUGGEST_PLANS].sort(
+    (a, b) => (b.id === play.style) - (a.id === play.style),
+  );
   const { parts, allParts, status } = eg;
   const legacy = status === "legacy";
   const access = { userId, canEditSong: canEditSong(song) };
@@ -101,6 +106,9 @@ export default function ElectricGuitarNotesPanel({
   const storedKey = song.original_key
     ? transposeKey(song.original_key, semitones - shift)
     : null;
+
+  // New parts are written in the key the chart is stored in.
+  const storedSongKey = song.original_key || null;
 
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -185,13 +193,24 @@ export default function ElectricGuitarNotesPanel({
       setSuggesting(false);
     }, message);
 
-  const addSuggested = (style) => {
-    const content = suggestPart(song.parsed_content, style.id);
-    if (!content.entries.length) {
+  const addSuggested = (plan) => {
+    const built = plan.roles.map((role) =>
+      suggestPart(song.parsed_content, role, { key: storedSongKey, bpm: song.bpm }),
+    );
+    if (!built.some((p) => p.entries.length)) {
       toast.error("No chords in this song to build a part from");
       return;
     }
-    addPart({ ...content, source: "suggested" }, "Suggested part added");
+    attempt(async () => {
+      let first = null;
+      for (const content of built) {
+        const created = await eg.createPart({ ...content, source: "suggested" });
+        first ??= created;
+      }
+      setPartId(first.id);
+      setMyPart(first.name);
+      setSuggesting(false);
+    }, built.length > 1 ? "Two parts added" : "Part added");
   };
 
   const saveEntry = async (keepAdding = false) => {
@@ -259,7 +278,7 @@ export default function ElectricGuitarNotesPanel({
 
         <header className='flex items-center justify-between gap-3 px-4 h-12 border-b border-[var(--color-border)] shrink-0'>
           <div className='flex items-center gap-2 min-w-0'>
-            <Zap size={16} className='text-[var(--color-ink-soft)] shrink-0' />
+            <Guitar size={16} className='text-[var(--color-ink-soft)] shrink-0' />
             <span
               id='eg-notes-panel-title'
               className='font-display text-base text-[var(--color-ink)] truncate'
@@ -365,17 +384,23 @@ export default function ElectricGuitarNotesPanel({
           {suggesting && (
             <div className='p-2 border border-[var(--color-border)] rounded space-y-1'>
               <p className='text-xs text-[var(--color-ink-soft)]'>
-                Builds a new part from this song's chords. It won't match the
-                recording, and your other parts stay as they are.
+                Worked out from this song's chords, sections and tempo. It
+                won't match the recording, and your other parts stay as they
+                are.
               </p>
-              {SUGGEST_STYLES.map((s) => (
+              {plans.map((s) => (
                 <button
                   key={s.id}
                   disabled={saving}
                   onClick={() => leaveDraft() && (setDraft(null), addSuggested(s))}
                   className='block w-full text-left px-2 py-1.5 rounded hover:bg-[var(--color-bg-warm)] disabled:opacity-50'
                 >
-                  <span className='text-sm text-[var(--color-ink)]'>{s.label}</span>
+                  <span className='text-sm text-[var(--color-ink)]'>
+                    {s.label}
+                    {s.id === play.style && (
+                      <span className='text-[var(--color-ink-soft)]'> · your play style</span>
+                    )}
+                  </span>
                   <span className='block text-xs text-[var(--color-ink-muted)]'>{s.hint}</span>
                 </button>
               ))}
@@ -415,7 +440,8 @@ export default function ElectricGuitarNotesPanel({
           )}
           {!part && status === "ready" && (
             <p className='text-xs text-[var(--color-ink-muted)] text-center py-8'>
-              No electric parts yet. Add one, or start from a suggestion.
+              No electric parts yet. Press Suggest for a starting point, or
+              + Part to write your own.
             </p>
           )}
           {part && groups.length === 0 && !draft && (
@@ -895,7 +921,10 @@ function ChordEditor({ draft, setDraft }) {
   const suggestions = useMemo(() => {
     const ch = draft.chord?.trim();
     if (!ch) return [];
-    return voicingsForChord(ch).slice(0, 8);
+    const seen = new Set();
+    return ["flow", "rhythm"]
+      .flatMap((style) => rankShapes(ch, { style }).slice(0, style === "flow" ? 8 : 2))
+      .filter((s) => !seen.has(fretKey(s.frets)) && seen.add(fretKey(s.frets)));
   }, [draft.chord]);
 
   const setFret = (stringIdx, val) => {
@@ -919,7 +948,7 @@ function ChordEditor({ draft, setDraft }) {
       {suggestions.length > 0 && (
         <div>
           <span className='text-[10px] text-[var(--color-ink-muted)] uppercase tracking-wide block mb-1'>
-            Pick from catalog
+            Or pick a shape
           </span>
           <div className='flex gap-1 overflow-x-auto pb-1'>
             {suggestions.map((s, i) => (

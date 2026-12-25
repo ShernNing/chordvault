@@ -69,9 +69,6 @@ superusers edit. `version` is an optimistic lock.
 ### setlist_players (migration 20261225010000)
 Player name + part name per setlist; `user_id` is set by "That's me".
 
-### identify_requests (migration 20261225020000)
-Daily cap for song recognition, written only by `claim_identify_request()`.
-
 ### shares (migration 20261108)
 `token text PK`, `kind text` (song / setlist), `payload jsonb`,
 `created_by uuid → auth.users default auth.uid()`, `created_at`.

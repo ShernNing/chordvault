@@ -1,69 +1,85 @@
-// Suggested electric parts built from a song's own chords. These are playable
-// ideas, not a transcription of the recording, and are always labelled as such.
-import { chordSequenceFromParsedContent, pickVoicingPath, PRESETS } from './voicings/flow'
-import { pitchClassIndex } from './voicings/transpose'
+// Suggested electric parts, worked out from a song's own chords and sections in
+// one of the play styles. These are arrangement ideas, not a transcription of
+// the recording, and are always labelled as such.
+import { colourText, voiceContent } from './voicings/worship'
+import { delayTimes, playNotes } from './playStyles'
 import { genId } from './egLicks'
 import { sectionName } from './egParts'
 
-const preset = (id) => PRESETS.find((p) => p.id === id)
-
-/** Root + fifth + octave, low on the neck, rooted on whichever string sits lower. */
-export function powerChord(chord) {
-  const pc = pitchClassIndex(chord)
-  if (pc == null) return null
-  const onE = (pc - 4 + 12) % 12
-  const onA = (pc - 9 + 12) % 12
-  const fifth = /dim|°|b5/i.test(chord) ? 1 : /aug|\+/.test(chord) ? 3 : 2
-  return onE <= onA
-    ? [onE, onE + fifth, onE + 2, null, null, null]
-    : [null, onA, onA + fifth, onA + 2, null, null]
-}
-
-const triadPath = (chords) => pickVoicingPath(chords, preset('set-gbe')).map((p) => p.frets)
-
-export const SUGGEST_STYLES = [
-  {
-    id: 'triads',
-    label: 'High triads',
-    hint: 'Small shapes on the top three strings, smooth changes',
-    frets: triadPath,
-    tone: (section) => (/chorus|bridge/i.test(section) ? ['Drive', 'Delay'] : ['Clean', 'Delay']),
-  },
-  {
-    id: 'power',
-    label: 'Low rhythm',
-    hint: 'Power chords that leave room above',
-    frets: (chords) => chords.map(powerChord),
-    tone: (section) => (/chorus|bridge/i.test(section) ? ['Drive'] : ['Drive', 'Palm mute']),
-  },
-  {
-    id: 'ambient',
-    label: 'Ambient two-note',
-    hint: 'Top two notes of each chord, for swells and pads',
-    frets: (chords) => triadPath(chords).map((f) => f && [null, null, null, null, f[4], f[5]]),
-    tone: () => ['Swells', 'Reverb'],
-  },
+/** The parts on offer. `roles` are play styles, each made into its own part. */
+export const SUGGEST_PLANS = [
+  { id: 'ambient', label: 'Ambient', hint: 'Two high notes per chord, for swells and pads', roles: ['ambient'] },
+  { id: 'ring', label: 'Ringing', hint: 'Picked, chiming shapes and a line to play. Good if you are the only electric', roles: ['ring'] },
+  { id: 'duo', label: 'Two electrics', hint: 'Ringing up high and low rhythm underneath, out of each other’s way', roles: ['ring', 'rhythm'] },
+  { id: 'flow', label: 'Full chords', hint: 'The chords as written, in small shapes', roles: ['flow'] },
+  { id: 'rhythm', label: 'Low rhythm', hint: 'To sit under a part you already have', roles: ['rhythm'] },
 ]
 
 /**
- * { entries, section_notes } for a new part, in the song's stored key.
- * One voicing per distinct chord per section; a repeated section appears once.
+ * A picked line over the first few chords: low, high, middle, high on each
+ * shape. The shapes already share notes, so the line connects by itself.
  */
-export function suggestPart(parsedContent, styleId) {
-  const style = SUGGEST_STYLES.find((s) => s.id === styleId)
+export function pickedLine(shapes) {
+  return shapes.flatMap((frets) => {
+    const s = frets.flatMap((f, i) => (f == null ? [] : [i])).slice(-3)
+    const order = s.length === 3 ? [s[0], s[2], s[1], s[2]] : s
+    return order.map((string) => ({ string, fret: frets[string] }))
+  })
+}
+
+const LINE_SECTIONS = new Set(['intro', 'instrumental'])
+const LINE_CHORDS = 4
+
+/**
+ * { entries, section_notes } for one play style, in the song's stored key. One shape
+ * per distinct chord per section; a repeated section appears once.
+ */
+export function suggestPart(parsedContent, style, { key = null, bpm = null } = {}) {
   const entries = []
   const section_notes = {}
   const seen = new Set()
-  for (const { label, chords } of chordSequenceFromParsedContent(parsedContent)) {
+  const delay = delayTimes(bpm)
+  const voiced = voiceContent(parsedContent, { style, key })
+  const notes = playNotes(voiced.map((s) => sectionName(s.label)), style)
+  const hasLineSection = voiced.some((s) => LINE_SECTIONS.has(s.kind))
+
+  voiced.forEach(({ label, kind, items }, k) => {
     const section = sectionName(label)
-    const frets = style.frets(chords)
-    chords.forEach((chord, i) => {
-      const key = `${section.toLowerCase()}|${chord}`
-      if (seen.has(key) || !frets[i]?.some((f) => f != null)) return
-      seen.add(key)
-      entries.push({ id: genId(), type: 'chord', chord, frets: frets[i], label: '', section })
-      if (section) section_notes[section] = { tags: style.tone(section), text: '' }
-    })
-  }
+    const id = section.toLowerCase()
+    if (seen.has(id)) return
+    seen.add(id)
+
+    const shown = new Set()
+    for (const it of items) {
+      if (!it.frets || shown.has(it.chord)) continue
+      shown.add(it.chord)
+      const why = [it.tones, it.move, colourText(it.colour)].filter(Boolean).join('. ')
+      entries.push({
+        id: genId(), type: 'chord', chord: it.name, frets: it.frets, section,
+        label: why.charAt(0).toUpperCase() + why.slice(1),
+      })
+    }
+
+    // With no intro or instrumental written out, the chorus carries the line.
+    const wantsLine = style === 'ring' && (LINE_SECTIONS.has(kind) || (!hasLineSection && kind === 'chorus'))
+    if (wantsLine) {
+      const run = []
+      for (const it of items) {
+        if (it.frets && it.move !== 'Same shape' && run.length < LINE_CHORDS) run.push(it)
+      }
+      if (run.length > 1) {
+        entries.push({
+          id: genId(), type: 'lick', notes: pickedLine(run.map((r) => r.frets)), section,
+          label: 'Picked line in eighths: low, high, middle, high on each shape',
+        })
+      }
+    }
+
+    if (section) {
+      const { tags, text } = notes[k]
+      const ms = delay && tags.includes('Delay') ? ` Dotted-eighth delay: ${delay.dottedEighth} ms.` : ''
+      section_notes[section] = { tags, text: text + ms }
+    }
+  })
   return { entries, section_notes }
 }

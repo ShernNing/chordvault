@@ -1,78 +1,85 @@
-// Screen-only inline voicings: map each chord-token occurrence in a song to a
-// voicing chosen by the global voice-leading path, keyed by "lineIndex:tokenIndex".
+// Voicings shown under each chord on the chart, keyed "lineIndex:tokenIndex",
+// plus the rules for keeping a player's own picks (songs.inline_voicings).
 //
-// Pure module (no React) so the sequence + override logic is unit-testable
-// without rendering. Consumed by SongRenderer + InlineVoicingRow.
+// Pure module (no React) so it is testable without rendering. Consumed by
+// SongRenderer + InlineVoicingRow.
 
-import { PRESETS, pickVoicingPath, candidatesForPreset } from './flow'
+import { fretKey, noteRoles, rankShapes, soundingName, styleById, voiceContent } from './worship'
 
-// Same chord-name guard used by chordSequenceFromParsedContent.
 export const CHORD_RE = /^[A-G][b#]?/
 
-const fretSig = (f) => (f ? f.map((v) => (v == null ? 'x' : v)).join('-') : '')
-
-/**
- * Walk parsed content in reading order and return one slot per real chord token:
- *   [{ key: "lineIndex:tokenIndex", name }]
- * Duplicates are NOT collapsed — every occurrence is its own slot. Non-chord
- * tokens (lyrics fragments on a chord line, symbols) are skipped.
- */
-export function collectChordSlots(content) {
-  const slots = []
-  if (!Array.isArray(content)) return slots
-  content.forEach((line, li) => {
-    if (line?.type !== 'chord_line' || !Array.isArray(line.tokens)) return
-    line.tokens.forEach((tok, ti) => {
-      const name = (tok?.text || '').trim()
-      if (!name || !CHORD_RE.test(name)) return
-      slots.push({ key: `${li}:${ti}`, name })
-    })
-  })
-  return slots
-}
-
-/**
- * Build a Map<key, { name, voicing, frets, displayedName, offPreset }> for the
- * whole song under `preset`, using the Viterbi voice-leading path so voicings
- * flow across the sequence. Chords with no catalog voicing get frets: null.
- */
-export function buildInlineVoicings(content, preset) {
-  const slots = collectChordSlots(content)
-  const picks = pickVoicingPath(slots.map((s) => s.name), preset || PRESETS[0])
+/** Map<slot, { name, frets, displayedName, colour, tones, move }> for the whole song. */
+export function buildInlineVoicings(content, { style, key } = {}) {
   const map = new Map()
-  slots.forEach((s, i) => {
-    const p = picks[i]
-    map.set(s.key, {
-      name: s.name,
-      voicing: p?.voicing ?? null,
-      frets: p?.frets ?? null,
-      displayedName: p?.displayedName ?? s.name,
-      offPreset: !!p?.offPreset,
-    })
-  })
+  for (const section of voiceContent(content, { style, key })) {
+    for (const it of section.items) {
+      map.set(it.slot, { name: it.chord, frets: it.frets, displayedName: it.name, colour: it.colour, tones: it.tones, move: it.move })
+    }
+  }
   return map
 }
 
 /**
- * Cycle one occurrence to the next/previous catalog candidate for its chord
- * under `preset`. `current` is the currently-resolved voicing object (or null).
- * Returns a new voicing object, or `current` unchanged when there are <2
- * candidates (nothing to cycle).
+ * Next/previous shape for one chord, best-ranked first, with the low rhythm
+ * shapes at the end. Returns `current` when there is nothing else to offer.
  */
-export function cycleVoicing(current, name, preset, dir) {
-  const cands = candidatesForPreset(name, preset || PRESETS[0], {
-    includeShells: true,
-  })
-  if (cands.length <= 1) return current
-  const sig = fretSig(current?.frets)
-  let idx = cands.findIndex((c) => fretSig(c.frets) === sig)
-  if (idx < 0) idx = 0
-  const next = cands[(idx + dir + cands.length) % cands.length]
+export function cycleVoicing(current, name, { style, key } = {}, dir = 1) {
+  const cands = rankShapes(name, { style, key }).slice(0, 16)
+  for (const c of rankShapes(name, { style: 'rhythm' })) {
+    if (!cands.some((x) => fretKey(x.frets) === fretKey(c.frets))) cands.push(c)
+  }
+  if (cands.length < 2) return current
+  const at = cands.findIndex((c) => fretKey(c.frets) === fretKey(current?.frets))
+  const next = cands[at < 0 ? 0 : (at + dir + cands.length) % cands.length]
   return {
     name,
-    voicing: next.voicing,
     frets: next.frets,
-    displayedName: next.displayedName || name,
-    offPreset: !!next.offPreset,
+    displayedName: soundingName(name, next.colour),
+    colour: next.colour ?? null,
+    tones: styleById(style).pairs ? noteRoles(name, next.frets) : '',
   }
+}
+
+// ─── Saved picks ────────────────────────────────────────────────────────────
+// Stored as { "<style>:<semitones>": { slot: pick } }. Older saves used a preset
+// number 0-7 in place of the style. Those are full chord shapes, so they show in
+// the two full-chord styles until a pick is made over them, and stay out of the
+// two-note and low styles. They are never deleted by reading or saving.
+const LEGACY_COMBO = /^[0-7]:(-?\d+)$/
+
+const OLD_PICKS_IN = new Set(['ring', 'flow'])
+
+export const comboKey = (style, semitones) => `${style}:${semitones}`
+
+/** The picks to show for a style and transposition. */
+export function savedPicks(store, style, semitones) {
+  const own = store?.[comboKey(style, semitones)]
+  // Once this style has its own saved set, that set is the player's latest word.
+  if (own) return own
+  const out = {}
+  if (!OLD_PICKS_IN.has(style)) return out
+  for (const [combo, picks] of Object.entries(store || {})) {
+    if (Number(combo.match(LEGACY_COMBO)?.[1] ?? NaN) === semitones) Object.assign(out, picks)
+  }
+  return out
+}
+
+/**
+ * The store after saving `picks` for a style. An empty set is kept (not removed)
+ * when older picks exist, so "Reset" shows the suggestions without deleting them.
+ */
+export function withPicks(store, style, semitones, picks) {
+  const next = { ...(store || {}) }
+  const older = OLD_PICKS_IN.has(style) && Object.keys(next).some((c) => Number(c.match(LEGACY_COMBO)?.[1] ?? NaN) === semitones)
+  if (Object.keys(picks).length || older) next[comboKey(style, semitones)] = picks
+  else delete next[comboKey(style, semitones)]
+  return next
+}
+
+/** After "Save key" moves the song by n, what was "+n" is now "0". */
+export function shiftStore(store, n) {
+  return Object.fromEntries(Object.entries(store || {}).map(([combo, picks]) => {
+    const [style, semitones] = combo.split(':')
+    return [`${style}:${Number(semitones) - n}`, picks]
+  }))
 }

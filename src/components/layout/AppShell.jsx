@@ -1,18 +1,16 @@
 import { useState, useEffect } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Music2,
   ListMusic,
   LayoutGrid,
-  Plus,
   Moon,
   Sun,
-  Zap,
+  Lightbulb,
   Wifi,
   WifiOff,
-  Menu,
+  Menu as MenuIcon,
   X,
-  FileUp,
   CloudOff,
   LogIn,
   LogOut,
@@ -33,7 +31,8 @@ import {
 import { useAuth } from "../../lib/AuthContext";
 import { usePerformActive } from "../../lib/stageChrome";
 import { supabase } from "../../lib/supabase";
-import { Button, Tooltip } from "../ui";
+import { Button } from "../ui";
+import { Menu, MenuGroup, MenuItem, Popover, Segmented } from "../ui/Menu";
 import AuthModal from "../auth/AuthModal";
 import { OPEN_AUTH_EVENT } from "../../lib/AuthContext";
 import { WelcomeModal } from "../onboarding/Onboarding";
@@ -45,13 +44,11 @@ import {
   ease,
 } from "../../lib/motion";
 
+// Adding and importing songs live on the Library page, Stats in the account menu.
 const NAV_ITEMS = [
   { to: "/", label: "Library", icon: LayoutGrid, exact: true },
-  { to: "/songs/new", label: "Add Song", icon: Plus, requiresAdd: true },
-  { to: "/import", label: "Import", icon: FileUp, requiresAdd: true },
   { to: "/setlists", label: "Setlists", icon: ListMusic },
-  { to: "/voicings", label: "Chord Voicings", icon: Guitar },
-  { to: "/stats", label: "Stats", icon: BarChart3 },
+  { to: "/voicings", label: "Guitar shapes", icon: Guitar },
 ];
 
 const ROLE_LABEL = { superuser: "Superuser", leader: "Leader" };
@@ -69,8 +66,8 @@ export default function AppShell({ children }) {
     setDarkThemeId,
   } = useTheme();
   useDisplaySettings();
-  const { isLoggedIn, email, role, canAddSongs } = useAuth();
-  const navItems = NAV_ITEMS.filter((item) => !item.requiresAdd || canAddSongs);
+  const { isLoggedIn, email, role } = useAuth();
+  const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -102,6 +99,16 @@ export default function AppShell({ children }) {
     return <>{children}</>;
   }
 
+  const setAppearance = (next) => {
+    if (next === "stage") {
+      if (!isStage) toggleStage();
+    } else if (isStage) {
+      // Leaving stage keeps dark on; toggleDark also turns stage off.
+      if (next === "light") toggleDark();
+      else toggleStage();
+    } else if ((next === "dark") !== isDark) toggleDark();
+  };
+
   const handleLogout = async () => {
     await supabase?.auth.signOut();
   };
@@ -118,7 +125,7 @@ export default function AppShell({ children }) {
 
       {/* ── Top Bar ───────────────────────────────────────────────── */}
       <header className='sticky top-0 z-40 bg-[var(--color-bg)] border-b border-[var(--color-border)] no-print safe-top safe-x'>
-        <div className='max-w-6xl mx-auto px-4 h-12 flex items-center justify-between gap-4'>
+        <div className='max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-4'>
           {/* Wordmark */}
           <NavLink to='/' className='flex items-center gap-2 shrink-0'>
             <div className='w-7 h-7 bg-[var(--color-ink)] rounded flex items-center justify-center'>
@@ -131,87 +138,98 @@ export default function AppShell({ children }) {
 
           {/* Desktop Nav */}
           <nav className='hidden md:flex items-center gap-1'>
-            {navItems.map((item) => (
+            {NAV_ITEMS.map((item) => (
               <NavItem key={item.to} {...item} />
             ))}
           </nav>
 
           {/* Right controls */}
           <div className='flex items-center gap-1'>
-            <Tooltip content={isStage ? "Exit stage mode" : "Stage mode"}>
-              <Button
-                variant='ghost'
-                size='icon-sm'
-                onClick={toggleStage}
-                className={isStage ? "text-[var(--color-accent-text)]" : ""}
-              >
-                <Zap size={14} />
-              </Button>
-            </Tooltip>
-            {isStage &&
-              STAGE_COLORS.map((c) => (
-                <button
-                  key={c.id}
-                  type='button'
-                  onClick={() => setStageColorId(c.id)}
-                  title={c.label}
-                  aria-label={`Stage colour: ${c.label}`}
-                  aria-pressed={stageColorId === c.id}
-                  className='hit-area-sm w-6 h-6 shrink-0 flex items-center justify-center rounded-full'
+            <Popover
+              label='Appearance'
+              className='w-64 p-3'
+              trigger={(props) => (
+                <Button
+                  variant='ghost'
+                  size='icon'
+                  hitArea
+                  aria-label='Appearance'
+                  title='Appearance'
+                  {...props}
                 >
-                  <span
-                    aria-hidden='true'
-                    className={`block w-3.5 h-3.5 rounded-full border-2 transition-all ${stageColorId === c.id ? "border-white scale-125" : "border-transparent opacity-50 hover:opacity-80"}`}
-                    style={{ backgroundColor: c.chord }}
-                  />
-                </button>
-              ))}
-
-            <Tooltip content={isDark ? "Light mode" : "Dark mode"}>
-              <Button variant='ghost' size='icon-sm' onClick={toggleDark}>
-                {isDark ? <Sun size={14} /> : <Moon size={14} />}
-              </Button>
-            </Tooltip>
-            {isDark &&
-              !isStage &&
-              DARK_THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type='button'
-                  onClick={() => setDarkThemeId(t.id)}
-                  title={t.label}
-                  aria-label={`Dark theme: ${t.label}`}
-                  aria-pressed={darkThemeId === t.id}
-                  className='hit-area-sm w-6 h-6 shrink-0 flex items-center justify-center rounded'
-                >
-                  <span
-                    aria-hidden='true'
-                    className={`block w-3.5 h-3.5 rounded-sm border transition-all ${darkThemeId === t.id ? "ring-1 ring-[var(--color-ink)] ring-offset-1 ring-offset-[var(--color-bg)] opacity-100" : "opacity-50 hover:opacity-80"}`}
-                    style={{ backgroundColor: t.swatch, borderColor: "#555" }}
-                  />
-                </button>
-              ))}
+                  {isStage ? (
+                    <Lightbulb size={16} className='text-[var(--color-accent-text)]' />
+                  ) : isDark ? (
+                    <Moon size={16} />
+                  ) : (
+                    <Sun size={16} />
+                  )}
+                </Button>
+              )}
+            >
+              <Segmented
+                label='Appearance'
+                className='w-full [&>button]:flex-1'
+                options={[
+                  { id: "light", label: "Light" },
+                  { id: "dark", label: "Dark" },
+                  { id: "stage", label: "Stage" },
+                ]}
+                value={isStage ? "stage" : isDark ? "dark" : "light"}
+                onChange={setAppearance}
+              />
+              {isStage && (
+                <Swatches
+                  label='Chord colour'
+                  hint='High contrast, for a dark stage.'
+                  options={STAGE_COLORS.map((c) => ({ ...c, swatch: c.chord }))}
+                  value={stageColorId}
+                  onChange={setStageColorId}
+                />
+              )}
+              {isDark && !isStage && (
+                <Swatches
+                  label='Dark theme'
+                  options={DARK_THEMES}
+                  value={darkThemeId}
+                  onChange={setDarkThemeId}
+                />
+              )}
+            </Popover>
 
             {/* Auth (desktop) */}
             <div className='hidden sm:flex items-center ml-1'>
               {isLoggedIn ? (
-                <Tooltip content={`Signed in as ${email}, view profile`}>
-                  <NavLink
-                    to='/profile'
-                    className='flex items-center gap-1.5 h-7 pl-1 pr-2 rounded-full border border-[var(--color-border)] bg-[var(--color-bg-warm)] text-xs text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:border-[var(--color-ink-muted)] transition-colors'
-                  >
-                    <span className='relative w-5 h-5 rounded-full bg-[var(--color-ink)] text-[var(--color-bg)] flex items-center justify-center text-[10px] font-semibold'>
+                <Menu
+                  label='Account'
+                  trigger={(props) => (
+                    <button
+                      type='button'
+                      aria-label='Account'
+                      title={email}
+                      className='hit-area-sm w-8 h-8 rounded-full bg-[var(--color-ink)] text-[var(--color-bg)] flex items-center justify-center text-xs font-semibold hover:opacity-85 transition-opacity'
+                      {...props}
+                    >
                       {(email || "?").charAt(0).toUpperCase()}
-                      <span className='absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-green-500 border border-[var(--color-bg-warm)]' />
-                    </span>
-                    <span className='max-w-[110px] truncate'>{email}</span>
-                    {ROLE_LABEL[role] && (
-                      <span className='text-[9px] font-semibold uppercase tracking-wide text-[var(--color-accent-text)]'>
-                        {ROLE_LABEL[role]}
-                      </span>
-                    )}
-                  </NavLink>
-                </Tooltip>
+                    </button>
+                  )}
+                >
+                  <div className='px-2.5 pt-1 pb-2 text-xs text-[var(--color-ink-soft)]'>
+                    <span className='block truncate'>{email}</span>
+                    {ROLE_LABEL[role]}
+                  </div>
+                  <MenuGroup label='Account'>
+                    <MenuItem icon={User} onSelect={() => navigate("/profile")}>
+                      Profile and settings
+                    </MenuItem>
+                    <MenuItem icon={BarChart3} onSelect={() => navigate("/stats")}>
+                      Stats
+                    </MenuItem>
+                    <MenuItem icon={LogOut} onSelect={handleLogout}>
+                      Sign out
+                    </MenuItem>
+                  </MenuGroup>
+                </Menu>
               ) : (
                 <Button
                   variant='primary'
@@ -235,7 +253,7 @@ export default function AppShell({ children }) {
               aria-controls='mobile-nav'
               onClick={() => setMobileMenuOpen((o) => !o)}
             >
-              {mobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
+              {mobileMenuOpen ? <X size={16} /> : <MenuIcon size={16} />}
             </Button>
           </div>
         </div>
@@ -252,7 +270,7 @@ export default function AppShell({ children }) {
               transition={ease}
             >
               <nav className='flex flex-col p-2 gap-1'>
-                {navItems.map((item) => (
+                {NAV_ITEMS.map((item) => (
                   <NavItem
                     key={item.to}
                     {...item}
@@ -270,10 +288,13 @@ export default function AppShell({ children }) {
                         mobile
                         onClick={() => setMobileMenuOpen(false)}
                       />
-                      <div className='flex items-center gap-2 px-3 py-1.5 text-xs text-green-600 dark:text-green-400'>
-                        <span className='w-1.5 h-1.5 rounded-full bg-green-500' />
-                        <span className='truncate'>Signed in · {email}</span>
-                      </div>
+                      <NavItem
+                        to='/stats'
+                        label='Stats'
+                        icon={BarChart3}
+                        mobile
+                        onClick={() => setMobileMenuOpen(false)}
+                      />
                       <button
                         onClick={() => {
                           handleLogout();
@@ -408,6 +429,40 @@ export default function AppShell({ children }) {
   );
 }
 
+function Swatches({ label, hint, options, value, onChange }) {
+  return (
+    <div className='mt-3'>
+      <p className='text-xs text-[var(--color-ink-soft)] mb-1.5'>
+        {label}
+        {hint && <span className='block'>{hint}</span>}
+      </p>
+      <div className='flex flex-wrap gap-1'>
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type='button'
+            onClick={() => onChange(o.id)}
+            title={o.label}
+            aria-label={`${label}: ${o.label}`}
+            aria-pressed={value === o.id}
+            className='w-9 h-9 flex items-center justify-center rounded'
+          >
+            <span
+              aria-hidden='true'
+              className={`block w-6 h-6 rounded-full border border-[var(--color-ink-muted)] ${
+                value === o.id
+                  ? "ring-2 ring-[var(--color-ink)] ring-offset-2 ring-offset-[var(--color-bg)]"
+                  : ""
+              }`}
+              style={{ backgroundColor: o.swatch }}
+            />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function NavItem({ to, label, icon: Icon, exact, mobile, onClick }) {
   const enabled = useMotionEnabled();
   return (
@@ -417,7 +472,7 @@ function NavItem({ to, label, icon: Icon, exact, mobile, onClick }) {
       onClick={onClick}
       className={({ isActive }) => `
         relative flex items-center px-3 rounded transition-colors duration-100 font-sans text-sm
-        ${mobile ? "h-10" : "h-7"}
+        ${mobile ? "h-11" : "h-8"}
         ${
           isActive
             ? "text-[var(--color-bg)]"

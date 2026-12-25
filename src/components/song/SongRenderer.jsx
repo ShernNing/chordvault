@@ -3,8 +3,12 @@ import { AlertTriangle, Save } from "lucide-react";
 import { transposeParsedContent } from "../../lib/transposition";
 import { annotateNashville, normalizeNashville } from "../../lib/nashville";
 import { normalizeSectionHeader, cleanSongTitle } from "../../lib/ingestion";
-import { PRESETS } from "../../lib/voicings/flow";
-import { buildInlineVoicings, cycleVoicing } from "../../lib/voicings/inlineVoicings";
+import {
+  buildInlineVoicings,
+  cycleVoicing,
+  savedPicks,
+  withPicks,
+} from "../../lib/voicings/inlineVoicings";
 import InlineVoicingRow from "./InlineVoicingRow";
 import {
   PRINT_SONG_GAP,
@@ -259,9 +263,10 @@ export default function SongRenderer({
   fontSize = 14,
   nashville = false,
   voicings = false,
-  voicingPreset = 0,
+  voicingStyle = "ring",
   voicingStore = null,
   onSaveVoicings = null,
+  sectionNotes = null,
 }) {
   const [overrides, setOverrides] = useState({});
   const [voicingOverrides, setVoicingOverrides] = useState({});
@@ -269,11 +274,10 @@ export default function SongRenderer({
   const [savingVoicings, setSavingVoicings] = useState(false);
   const showVoicings = voicings && !printMode;
 
-  // Manual inline-voicing picks persist to Supabase (songs.inline_voicings), a
-  // map keyed by "preset:semitones" — the same scalars the picks are relative to
-  // — so each transposition/preset combo keeps its own saved voicings without
-  // stale-key collisions. onSaveVoicings persists; absent = read-only (no Save).
-  const voicingComboKey = `${voicingPreset}:${semitones}`;
+  // Hand-picked shapes persist to Supabase (songs.inline_voicings), kept apart
+  // per style and transposition. The rules, including picks saved by older
+  // versions, live in lib/voicings/inlineVoicings. No onSaveVoicings = read-only.
+  const voicingOpts = { style: voicingStyle, key: targetKey };
 
   const transposed =
     semitones !== 0
@@ -286,20 +290,20 @@ export default function SongRenderer({
       : transposed;
 
   // Screen-only: one voicing per chord occurrence, keyed "lineIndex:tokenIndex".
-  // Rebuilt when the song, transposition, or preset changes. `content` is a pure
+  // Rebuilt when the song, transposition, or style changes. `content` is a pure
   // function of these scalars, so depend on the scalars (not the fresh `content`
   // ref, which changes every render while transposing).
   const voicingMap = useMemo(
     () =>
       showVoicings
-        ? buildInlineVoicings(content, PRESETS[voicingPreset] || PRESETS[0])
+        ? buildInlineVoicings(content, voicingOpts)
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showVoicings, parsedContent, semitones, targetKey, voicingPreset],
+    [showVoicings, parsedContent, semitones, targetKey, voicingStyle],
   );
 
-  // Per-occurrence overrides are preset-relative and position-keyed. On any
-  // change to the preset, song, transposition, or the persisted store, reload
+  // Per-occurrence overrides are style-relative and position-keyed. On any
+  // change to the style, song, transposition, or the persisted store, reload
   // the saved picks for the current combo (or clear to auto voice-leading).
   useLayoutEffect(() => {
     if (!showVoicings) {
@@ -310,7 +314,7 @@ export default function SongRenderer({
     // Saved picks are positional ("lineIndex:tokenIndex"). After an edit,
     // arrangement or key change a slot can hold a different chord, so keep
     // only picks whose recorded chord name still matches the chord there.
-    const raw = voicingStore?.[voicingComboKey] || {};
+    const raw = savedPicks(voicingStore, voicingStyle, semitones);
     const saved = {};
     for (const [slotKey, pick] of Object.entries(raw)) {
       const here = voicingMap?.get(slotKey)?.name;
@@ -319,17 +323,10 @@ export default function SongRenderer({
     setVoicingOverrides(saved);
     setSavedVoicings(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voicingPreset, parsedContent, semitones, targetKey, showVoicings, voicingStore]);
+  }, [voicingStyle, parsedContent, semitones, targetKey, showVoicings, voicingStore]);
 
-  // Merge the current combo's overrides into the full store (dropping the combo
-  // when empty), preserving every other combo's saved picks.
-  const buildNextStore = (comboOverrides) => {
-    const next = { ...(voicingStore || {}) };
-    if (Object.keys(comboOverrides).length > 0)
-      next[voicingComboKey] = comboOverrides;
-    else delete next[voicingComboKey];
-    return next;
-  };
+  const buildNextStore = (picks) =>
+    withPicks(voicingStore, voicingStyle, semitones, picks);
 
   const saveVoicings = async () => {
     if (!onSaveVoicings || savingVoicings) return;
@@ -392,7 +389,7 @@ export default function SongRenderer({
 
   const handleCycleVoicing = (key, name, dir) => {
     const current = lookupVoicing(key);
-    const next = cycleVoicing(current, name, PRESETS[voicingPreset] || PRESETS[0], dir);
+    const next = cycleVoicing(current, name, voicingOpts, dir);
     setVoicingOverrides((prev) => ({ ...prev, [key]: next }));
   };
 
@@ -513,6 +510,7 @@ export default function SongRenderer({
         onChordClick={!printMode ? onChordClick : null}
         nashMode={nashMode}
         voicingRow={voicingRow}
+        note={sectionNotes?.get(group.index) ?? null}
       />
     );
   };
@@ -522,8 +520,8 @@ export default function SongRenderer({
       <div className='no-print flex flex-wrap items-center gap-2 mb-3 px-3 py-2 rounded border border-[var(--color-border)] bg-[var(--color-bg-warm)] text-xs'>
         <span className='text-[var(--color-ink-soft)]'>
           {manualVoicingCount > 0
-            ? `${manualVoicingCount} custom voicing${manualVoicingCount === 1 ? "" : "s"}`
-            : "No custom voicings"}
+            ? `${manualVoicingCount} shape${manualVoicingCount === 1 ? "" : "s"} you picked`
+            : "Suggested shapes"}
           {voicingsDirty ? (
             <span className='text-[var(--color-accent-text)]'> · unsaved</span>
           ) : hasSavedVoicings ? (
@@ -537,7 +535,7 @@ export default function SongRenderer({
             disabled={!voicingsDirty || savingVoicings}
             className='flex items-center gap-1 h-7 px-2.5 rounded bg-[var(--color-ink)] text-[var(--color-bg)] hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity'
           >
-            <Save size={12} /> {savingVoicings ? "Saving…" : "Save voicings"}
+            <Save size={12} /> {savingVoicings ? "Saving…" : "Save shapes"}
           </button>
           {(hasSavedVoicings || manualVoicingCount > 0) && (
             <button
@@ -596,12 +594,19 @@ function RenderLine({
   onChordClick,
   nashMode = "off",
   voicingRow = null,
+  note = null,
 }) {
   switch (line.type) {
     case "section_header":
       return (
         <div key={index} className='section-header'>
           {normalizeSectionHeader(line.text)}
+          {note && (
+            <span className='section-play no-print'>
+              {note.tags.length > 0 && <b>{note.tags.join(" · ")}. </b>}
+              {note.text}
+            </span>
+          )}
         </div>
       );
 

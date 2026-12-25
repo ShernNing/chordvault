@@ -8,7 +8,7 @@ import {
   Guitar,
   BarChart3,
   Music2,
-  Zap,
+  Lightbulb,
   Type,
   CloudOff,
   ArrowRightLeft,
@@ -37,7 +37,7 @@ const STEPS = [
     icon: LayoutGrid,
     title: "Library",
     to: "/",
-    body: "Every song your team has, in one place. Search by title, artist or tag, filter by key, and sort however you like. Tap a card to open the chord sheet.",
+    body: "Every song your team has, in one place. Search by title, artist or lyrics, or press the microphone and sing a line. Tap a card to open the chord sheet.",
   },
   {
     icon: Plus,
@@ -70,27 +70,31 @@ const STEPS = [
     body: "Group songs for a service or event, drag to reorder, and set a per-song key. Hit Perform for a clean full-screen flow you swipe through live.",
   },
   {
-    icon: Zap,
+    icon: Lightbulb,
     title: "Stage mode",
-    body: "The lightning bolt in the top bar switches to high-contrast colors built for a dim stage. Pick the accent color that reads best from your setup.",
+    body: "Open Appearance in the top bar and pick Stage for high-contrast colors built for a dim stage. Choose the chord color that reads best from your setup.",
   },
   {
     icon: Guitar,
-    title: "Chord Voicings",
-    to: "/voicings",
-    body: "A reference library of chord shapes and fingerings to pull up when you need a voicing.",
+    title: "Play style",
+    body: "Open a song and press Play style. Pick Ambient, Ringing, Full chords or Low rhythm to get matching shapes, plus notes on how to play each section, in the chart or beside it.",
+  },
+  {
+    icon: Guitar,
+    title: "Electric parts",
+    body: "Press Electric on a song to write or get suggestions for EG 1, EG 2 and more. In Perform, your part shows beside the chart.",
   },
   {
     icon: BarChart3,
     title: "Stats",
     to: "/stats",
-    body: "See what's played most, library totals, and key distribution across your songs.",
+    body: "In your account menu: see what's played most, library totals, and key distribution across your songs.",
   },
   {
     icon: Type,
     title: "Make it readable",
     to: "/profile",
-    body: "Set chord & lyric size and font in Profile → Display settings. Switch dark mode and themes from the top bar. All saved to this browser.",
+    body: "Set chord & lyric size and font in Profile → Display settings. Light, dark and stage colors are under Appearance in the top bar. All saved to this browser.",
   },
 ];
 

@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { parseRawContent } from './ingestion'
-import { suggestPart, powerChord, SUGGEST_STYLES } from './egSuggest'
+import { SUGGEST_PLANS, pickedLine, suggestPart } from './egSuggest'
+import { delayTimes } from './playStyles'
 import { detectNotes, midisToLick } from './pitchTab'
 import { lickToTab, partBlocks, blocksToText, paginateBlocks, pickPart } from './egTab'
-import { normalizePart } from './egParts'
+import { TONE_TAGS, normalizePart, partSections } from './egParts'
 import { parseLickText } from './egLicks'
-import { fretToMidi, voicingUniquePitchClasses } from './voicings/notes'
+import { fretToMidi } from './voicings/notes'
 
 const SONG = `[Verse 1]
 G        D/F#   Em7   C
@@ -21,27 +22,44 @@ Again`
 const parsed = parseRawContent(SONG)
 
 describe('suggestPart', () => {
-  it.each(SUGGEST_STYLES.map((s) => s.id))('%s: one playable shape per distinct chord per section', (id) => {
-    const { entries, section_notes } = suggestPart(parsed, id)
-    const verse = entries.filter((e) => e.section === 'Verse 1').map((e) => e.chord)
-    expect(new Set(verse).size).toBe(verse.length)
-    expect(verse).toContain('Em7')
-    expect(entries.filter((e) => e.section === 'Chorus').map((e) => e.chord)).toEqual(['C', 'D', 'G'])
-    expect(section_notes.Chorus.tags.length).toBeGreaterThan(0)
-    expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length)
-    for (const e of entries) {
-      const f = e.frets.filter((x) => x != null)
-      expect(e.frets).toHaveLength(6)
-      expect(Math.max(...f) - Math.min(...f), `${e.chord} span`).toBeLessThanOrEqual(5)
+  const opts = { key: 'G', bpm: 72 }
+  const chords = (part, section) => part.entries.filter((e) => e.type === 'chord' && e.section === section)
+
+  it.each(['ambient', 'ring', 'flow', 'rhythm'])('%s: one playable shape per distinct chord per section, with a note', (role) => {
+    const part = suggestPart(parsed, role, opts)
+    expect(chords(part, 'Verse 1')).toHaveLength(4)
+    expect(chords(part, 'Chorus')).toHaveLength(3)
+    expect(Object.keys(part.section_notes)).toEqual(['Verse 1', 'Chorus'])
+    for (const n of Object.values(part.section_notes)) {
+      expect(n.text).toBeTruthy()
+      for (const t of n.tags) expect(TONE_TAGS).toContain(t)
     }
+    expect(new Set(part.entries.map((e) => e.id)).size).toBe(part.entries.length)
+    expect(partSections(part, parsed).map((g) => g.section)).toEqual(['Verse 1', 'Chorus'])
   })
-  it('power chords are root and fifth', () => {
-    expect(powerChord('G')).toEqual([3, 5, 5, null, null, null])
-    expect(voicingUniquePitchClasses(powerChord('D/F#'))).toEqual(['D', 'A'])
-    expect(voicingUniquePitchClasses(powerChord('Bdim'))).toEqual(['B', 'F'])
+  it('two electrics stay on different strings', () => {
+    const { roles } = SUGGEST_PLANS.find((p) => p.id === 'duo')
+    const [high, low] = roles.map((r) => suggestPart(parsed, r, opts))
+    for (const e of chords(high, 'Chorus')) expect(e.frets.slice(0, 2)).toEqual([null, null])
+    for (const e of chords(low, 'Chorus')) expect(e.frets.slice(4)).toEqual([null, null])
+    expect(low.section_notes['Verse 1'].tags).toEqual(['Sit out'])
+  })
+  it('puts a picked line where there is no vocal, else in the chorus', () => {
+    const licks = (p) => p.entries.filter((e) => e.type === 'lick').map((e) => e.section)
+    expect(licks(suggestPart(parsed, 'ring', opts))).toEqual(['Chorus'])
+    const withIntro = parseRawContent(`[Intro]\nG   C   D\n\n${SONG}`)
+    expect(licks(suggestPart(withIntro, 'ring', opts))).toEqual(['Intro'])
+    expect(licks(suggestPart(withIntro, 'rhythm', opts))).toEqual([])
+    expect(pickedLine([[null, null, null, 4, 3, 3]]).map((n) => n.string)).toEqual([3, 5, 4, 5])
+  })
+  it('gives the delay time for the tempo, and none without one', () => {
+    expect(delayTimes(72)).toEqual({ dottedEighth: 625, quarter: 833 })
+    expect(delayTimes(null)).toBeNull()
+    expect(suggestPart(parsed, 'ring', opts).section_notes.Chorus.text).toContain('625 ms')
+    expect(suggestPart(parsed, 'ring', { key: 'G' }).section_notes.Chorus.text).not.toContain('ms')
   })
   it('lyric-only songs give nothing rather than junk', () => {
-    expect(suggestPart([{ type: 'lyric_line', text: 'x' }], 'triads').entries).toEqual([])
+    expect(suggestPart([{ type: 'lyric_line', text: 'x' }], 'ring').entries).toEqual([])
   })
 })
 

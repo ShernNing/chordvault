@@ -270,63 +270,6 @@ export const VOICINGS_BY_CHORD = VOICINGS.reduce((acc, v) => {
   return acc
 }, {})
 
-// ─── Progression sets (key of G — diatonic triads up/down the neck) ────────
-// Pick the triad voicing of `rootChord` whose position is nearest `approxFret`.
-function pickTriad(rootChord, approxFret) {
-  const cands = (VOICINGS_BY_CHORD[rootChord] || []).filter(v => v.tags.includes('triad'))
-  if (cands.length === 0) return undefined
-  const best = cands.reduce((a, b) =>
-    Math.abs(b.position - approxFret) < Math.abs(a.position - approxFret) ? b : a)
-  return best.id
-}
-
-export const PROGRESSION_SETS = [
-  {
-    id: 'step-up',
-    label: 'Step-Up (Ascending)',
-    description: 'Diatonic triads climbing the neck — builds forward motion.',
-    sourceKey: 'G',
-    chords: [
-      { rootChord: 'G',     voicingId: pickTriad('G', 3) },
-      { rootChord: 'Am',    voicingId: pickTriad('Am', 5) },
-      { rootChord: 'Bm',    voicingId: pickTriad('Bm', 7) },
-      { rootChord: 'C',     voicingId: pickTriad('C', 8) },
-      { rootChord: 'D',     voicingId: pickTriad('D', 10) },
-      { rootChord: 'Em',    voicingId: pickTriad('Em', 12) },
-      { rootChord: 'F#dim', voicingId: pickTriad('F#dim', 13) },
-    ],
-  },
-  {
-    id: 'step-down',
-    label: 'Step-Down (Descending)',
-    description: 'Diatonic triads descending the neck — smooth resolving motion.',
-    sourceKey: 'G',
-    chords: [
-      { rootChord: 'G',     voicingId: pickTriad('G', 12) },
-      { rootChord: 'Am',    voicingId: pickTriad('Am', 10) },
-      { rootChord: 'Bm',    voicingId: pickTriad('Bm', 9) },
-      { rootChord: 'C',     voicingId: pickTriad('C', 8) },
-      { rootChord: 'D',     voicingId: pickTriad('D', 7) },
-      { rootChord: 'Em',    voicingId: pickTriad('Em', 5) },
-      { rootChord: 'F#dim', voicingId: pickTriad('F#dim', 4) },
-    ],
-  },
-  {
-    id: 'top-strings',
-    label: 'Top-Strings Set (G major)',
-    description: 'Compact triads low on the G, B & high-E strings — clear and articulate.',
-    sourceKey: 'G',
-    chords: [
-      { rootChord: 'G',  voicingId: pickTriad('G', 3) },
-      { rootChord: 'Am', voicingId: pickTriad('Am', 5) },
-      { rootChord: 'Bm', voicingId: pickTriad('Bm', 7) },
-      { rootChord: 'C',  voicingId: pickTriad('C', 5) },
-      { rootChord: 'D',  voicingId: pickTriad('D', 7) },
-      { rootChord: 'Em', voicingId: pickTriad('Em', 9) },
-    ],
-  },
-]
-
 export function getVoicingById(id) {
   return VOICINGS.find(v => v.id === id) || null
 }

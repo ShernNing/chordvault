@@ -9,6 +9,8 @@ import {
   Plus,
   X,
   FileDown,
+  FileText,
+  MoreHorizontal,
   Search,
   Edit3,
   Check,
@@ -20,7 +22,7 @@ import {
   Clock,
   Share2,
   Link2,
-  Zap,
+  Guitar,
 } from "lucide-react";
 import {
   DndContext,
@@ -57,6 +59,7 @@ import { PrintPage } from "../components/song/SongRenderer";
 import { packPages } from "../lib/pdfPacking";
 import { measureSetlistItems } from "../lib/printMeasure";
 import { numberSlots } from "../lib/setlistSegments";
+import { Menu, MenuGroup, MenuItem } from "../components/ui/Menu";
 import SetlistFullEditor from "../components/setlist/SetlistFullEditor";
 import SetlistPerformer from "../components/setlist/SetlistPerformer";
 import SetlistEgPanel from "../components/setlist/SetlistEgPanel";
@@ -410,8 +413,8 @@ export default function SetlistView() {
       </div>
 
       {/* Header */}
-      <div className='flex items-start justify-between gap-4'>
-        <div className='flex items-center gap-2 min-w-0'>
+      <div className='flex flex-wrap items-start justify-between gap-x-4 gap-y-3'>
+        <div className='flex items-center gap-2 min-w-[12rem] flex-1'>
           {renaming ? (
             <div className='flex items-center gap-2'>
               <Input
@@ -437,7 +440,7 @@ export default function SetlistView() {
             </div>
           ) : (
             <div className='flex items-center gap-2'>
-              <h1 className='font-display text-2xl text-[var(--color-ink)] truncate'>
+              <h1 className='text-2xl font-semibold tracking-tight text-[var(--color-ink)] truncate'>
                 {setlist.name}
               </h1>
               <Button
@@ -451,71 +454,70 @@ export default function SetlistView() {
             </div>
           )}
         </div>
-        <div className='flex items-center gap-2 shrink-0 flex-wrap justify-end'>
+        {/* What a team needs on a Sunday first; files and layout in More. */}
+        <div className='flex items-center gap-2 flex-wrap'>
           <Button
             variant='primary'
-            size='sm'
+            size='lg'
+            className='px-4'
             onClick={() => setPerformOpen(true)}
             disabled={slots.length === 0}
           >
-            <PlayCircle size={13} /> Perform
+            <PlayCircle size={16} /> Perform
           </Button>
           <Button
             variant='secondary'
-            size='sm'
+            size='lg'
+            className='px-4'
+            aria-expanded={addPanelOpen}
             onClick={() => setAddPanelOpen((o) => !o)}
           >
-            <Plus size={13} /> Add song
+            <Plus size={16} /> Add song
           </Button>
           <Button
             variant='secondary'
-            size='sm'
-            onClick={handleAddDivider}
-          >
-            <Plus size={13} /> Add segment
-          </Button>
-          <Button
-            variant='secondary'
-            size='sm'
-            onClick={() => setPreviewOpen(true)}
-            disabled={slots.length === 0}
-          >
-            <Eye size={13} /> Edit full setlist
-          </Button>
-          <Button
-            variant='secondary'
-            size='sm'
+            size='lg'
+            className='px-4'
             onClick={() => setEgPanelOpen((o) => !o)}
             disabled={slots.length === 0}
             aria-expanded={egPanelOpen}
           >
-            <Zap size={13} /> Electric
+            <Guitar size={16} /> Electric
           </Button>
-          <Button
-            variant='secondary'
-            size='sm'
-            onClick={handleShareSetlist}
-            loading={sharing}
-            disabled={slots.length === 0}
+          <Menu
+            label='More actions'
+            trigger={(props) => (
+              <Button
+                variant='secondary'
+                size='icon-lg'
+                aria-label='More actions'
+                loading={sharing || exporting || exportingDocx}
+                {...props}
+              >
+                <MoreHorizontal size={17} />
+              </Button>
+            )}
           >
-            {shareLink ? <Link2 size={13} /> : <Share2 size={13} />} Share
-          </Button>
-          <Button
-            variant='secondary'
-            size='sm'
-            onClick={handleExportPDF}
-            loading={exporting}
-          >
-            <FileDown size={13} /> Export PDF
-          </Button>
-          <Button
-            variant='secondary'
-            size='sm'
-            onClick={handleExportDocx}
-            loading={exportingDocx}
-          >
-            <FileDown size={13} /> Export Word
-          </Button>
+            <MenuGroup label='Plan'>
+              <MenuItem icon={Plus} onSelect={handleAddDivider}>
+                Add segment
+              </MenuItem>
+              <MenuItem icon={Eye} disabled={slots.length === 0} onSelect={() => setPreviewOpen(true)}>
+                Edit full setlist
+              </MenuItem>
+            </MenuGroup>
+            <MenuGroup label='Share'>
+              <MenuItem icon={Share2} disabled={slots.length === 0} onSelect={handleShareSetlist}>
+                Share a link
+              </MenuItem>
+              <MenuItem icon={FileDown} onSelect={handleExportPDF}>
+                Save as PDF
+              </MenuItem>
+              <MenuItem icon={FileText} onSelect={handleExportDocx}>
+                Save as Word
+              </MenuItem>
+            </MenuGroup>
+          </Menu>
         </div>
       </div>
 

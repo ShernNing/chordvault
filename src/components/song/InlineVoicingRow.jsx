@@ -28,37 +28,40 @@ export default function InlineVoicingRow({ line, lineIndex, lookup, onCycle }) {
       {chips.map(({ key, name }) => {
         const v = lookup(key)
         return (
-          <div key={key} className='flex flex-col items-center gap-1 w-[150px]'>
-            <span className='font-display text-sm text-[var(--color-ink)] leading-none'>
+          <div key={key} className='flex flex-col items-center gap-1 w-[130px]' title={v?.move || undefined}>
+            <span className='text-sm font-semibold text-[var(--color-ink)] leading-none'>
               {v?.displayedName || name}
             </span>
             {v?.frets ? (
               <FretboardDiagram
                 frets={v.frets}
-                width={150}
+                width={130}
                 highlightRoot
-                chordName={v.displayedName || name}
+                chordName={name}
               />
             ) : (
-              <span className='text-xs italic text-[var(--color-ink-muted)] py-4'>
-                no voicing
+              <span className='text-xs text-[var(--color-ink-muted)] py-4'>
+                no shape
               </span>
+            )}
+            {v?.tones && (
+              <span className='text-[11px] leading-none text-[var(--color-ink-soft)]'>{v.tones}</span>
             )}
             {v?.frets && (
               <div className='flex items-center gap-3'>
                 <button
                   type='button'
-                  aria-label={`Previous voicing for ${name}`}
+                  aria-label={`Previous shape for ${name}`}
                   onClick={() => onCycle(key, name, -1)}
-                  className='text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]'
+                  className='hit-area-sm text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]'
                 >
                   <ChevronLeft size={18} />
                 </button>
                 <button
                   type='button'
-                  aria-label={`Next voicing for ${name}`}
+                  aria-label={`Next shape for ${name}`}
                   onClick={() => onCycle(key, name, 1)}
-                  className='text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]'
+                  className='hit-area-sm text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]'
                 >
                   <ChevronRight size={18} />
                 </button>

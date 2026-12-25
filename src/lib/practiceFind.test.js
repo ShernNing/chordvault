@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { cleanUrl, loopTarget, clockText } from './practice'
 import { recordingChoices } from './musicbrainz'
-import { coreTitle, matchLibrary } from './identify'
+import { buildLyricIndex, findByLyrics, words } from './findSong'
 import { getSongBpm } from './songDuration'
 
 describe('practice', () => {
@@ -29,25 +29,34 @@ describe('practice', () => {
 })
 
 describe('song lookup', () => {
-  const lib = [
-    { id: 1, title: 'Way Maker', artist: 'Sinach' },
-    { id: 2, title: 'Way Maker', artist: 'Leeland' },
-    { id: 3, title: 'Goodness of God' },
-    { id: 4, title: 'God' },
-    { id: 5, title: '' },
-  ]
-  const ids = (m) => matchLibrary(lib, m).map((s) => s.id)
-  it('strips recording extras', () => {
-    expect(coreTitle('Way Maker (Live) [Deluxe]')).toBe(coreTitle('way maker'))
-    expect(coreTitle('Praise feat. Someone')).toBe('praise')
-    expect(coreTitle('Way Maker - Live from X')).toBe('way maker')
-    expect(coreTitle('(Untitled)')).toBe('untitled')
+  const song = (id, title, ...lines) => ({ id, title, parsed_content: lines.map((text) => ({ type: 'lyric_line', text })) })
+  const index = buildLyricIndex([
+    song(1, 'River Song', 'Down by the river I will wait for you', "You're the morning and the evening light"),
+    song(2, 'Mountain Song', 'High on the mountain I will sing to you', 'Every valley hears the sound'),
+    song(3, 'Quiet Night', 'You are the one I wait for in the night'),
+    song(4, '安静', '我在河边等你', '早晨的光'),
+    { id: 5, title: 'Empty' },
+  ])
+  const ids = (heard) => findByLyrics(index, heard).map((r) => r.song.id)
+
+  it('finds the song and shows the line that matched', () => {
+    const [first] = findByLyrics(index, 'down by the river i will wait')
+    expect(first).toMatchObject({ song: { id: 1 }, line: 'Down by the river I will wait for you', sure: true })
   })
-  it('finds the right song, preferring the artist', () => {
-    expect(ids({ title: 'Way Maker (Live)', artist: 'Leeland' })).toEqual([2, 1])
-    expect(ids({ title: 'Goodness Of God', artist: 'Bethel Music' })).toEqual([3])
-    expect(ids({ title: 'Something Else' })).toEqual([])
-    expect(ids(null)).toEqual([])
+  it('copes with misheard words, line breaks and missing apostrophes', () => {
+    expect(ids('high on a mountin i will sing')[0]).toBe(2)
+    expect(ids('wait for you youre the morning')[0]).toBe(1)
+  })
+  it('works in scripts without spaces', () => {
+    expect(ids('河边等你')[0]).toBe(4)
+    expect(words('我在 the')).toEqual(['我', '在', 'the'])
+  })
+  it('says nothing rather than guess', () => {
+    expect(ids('completely unrelated breakfast cereal words')).toEqual([])
+    expect(ids('river')).toEqual([])
+    expect(ids('')).toEqual([])
+    expect(findByLyrics(index, 'you the i')[0]?.sure ?? false).toBe(false)
+    expect(findByLyrics(buildLyricIndex([]), 'any words here')).toEqual([])
   })
   it('lists distinct recordings with full artist credits', () => {
     const credit = (...n) => n.map((name, i) => ({ name, joinphrase: i < n.length - 1 ? ' & ' : '' }))

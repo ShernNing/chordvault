@@ -6,10 +6,17 @@ import { displayEntry, entryType } from "../../lib/egLicks";
 import { UNSECTIONED, partSections, partSemitones, findPartByName } from "../../lib/egParts";
 import { pickPart } from "../../lib/egTab";
 import { EntryBody, ToneNote } from "./EgEntryView";
+import PlayStyleGuide from "./PlayStyleGuide";
+import { STYLES } from "../../lib/voicings/worship";
+import { usePlayStyle } from "../../lib/usePlayStyle";
 import { Button } from "../ui";
+import { Segmented } from "../ui/Menu";
+
+const STYLE_TAB = "play-style";
 
 /**
- * Read-only electric part for performing. Opens on the player's assigned part
+ * Read-only electric part for performing, with the play style guide as the last
+ * tab (and the first thing shown when a song has no part yet). Opens on the player's assigned part
  * when there is one, else the part this device last used. Electric players read
  * the sounding key, so `semitones` must not include the acoustic capo.
  */
@@ -18,6 +25,7 @@ export default function EgStagePanel({
   semitones = 0,
   displayKey = null,
   assignedPart = null,
+  bpm = null,
   onClose,
 }) {
   const { parts, status, error } = useEgParts(song);
@@ -25,7 +33,12 @@ export default function EgStagePanel({
   const [pickedId, setPickedId] = useState(null);
 
   const wanted = assignedPart || myPart;
-  const part = parts.find((p) => p.id === pickedId) || pickPart(parts, wanted);
+  const [play, setPlay] = usePlayStyle();
+  const showStyle =
+    pickedId === STYLE_TAB || (!parts.length && status !== "loading");
+  const part = showStyle
+    ? null
+    : parts.find((p) => p.id === pickedId) || pickPart(parts, wanted);
   const shift = part ? partSemitones(song, part, semitones) : 0;
   const missingMine =
     part && assignedPart && !pickedId && !findPartByName(parts, assignedPart);
@@ -50,6 +63,15 @@ export default function EgStagePanel({
             {p.name}
           </Button>
         ))}
+        <Button
+          variant={showStyle ? "primary" : "secondary"}
+          size='sm'
+          className='shrink-0'
+          aria-pressed={showStyle}
+          onClick={() => setPickedId(STYLE_TAB)}
+        >
+          Play style
+        </Button>
         {onClose && (
           <Button
             variant='ghost'
@@ -73,14 +95,35 @@ export default function EgStagePanel({
             Suggested from the chords, not the recorded part.
           </p>
         )}
-        {!part && (
-          <p className='text-xs text-[var(--color-ink-muted)] text-center py-6'>
-            {status === "loading"
-              ? "Loading parts…"
-              : status === "error"
-                ? `Could not load parts: ${error}`
-                : "No electric part for this song."}
+        {status === "loading" && !part && (
+          <p className='text-sm text-[var(--color-ink-muted)] text-center py-6'>
+            Loading parts…
           </p>
+        )}
+        {status === "error" && (
+          <p className='text-sm text-[var(--color-ink-soft)]'>
+            Could not load parts: {error}
+          </p>
+        )}
+        {showStyle && (
+          <>
+            <div className='overflow-x-auto'>
+              <Segmented
+                label='Play style'
+                options={STYLES}
+                value={play.style}
+                onChange={(style) => setPlay({ style })}
+              />
+            </div>
+            <PlayStyleGuide
+              song={song}
+              styleId={play.style}
+              semitones={semitones}
+              targetKey={displayKey}
+              bpm={bpm}
+              showShapes
+            />
+          </>
         )}
         {part && partSections(part, song.parsed_content).map(({ section, entries, note }) => (
           <section key={section} className='space-y-2'>

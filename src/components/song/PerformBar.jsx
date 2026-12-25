@@ -8,7 +8,7 @@ import {
   Music2,
   Timer,
   X,
-  Zap,
+  Guitar,
 } from "lucide-react";
 import { tapsToBpm } from "../../lib/metronome";
 import { useMetronome } from "../../lib/useMetronome";
@@ -278,7 +278,7 @@ export default function PerformBar({
         </div>
 
         {onToggleEg && (
-          <Tooltip content={egOpen ? "Hide electric part" : "Show electric part"}>
+          <Tooltip content={egOpen ? "Hide electric guitar" : "Show electric part and play style"}>
             <Button
               variant={egOpen ? "primary" : "secondary"}
               size='icon-sm'
@@ -287,7 +287,7 @@ export default function PerformBar({
               aria-label='Electric guitar part'
               onClick={onToggleEg}
             >
-              <Zap size={14} />
+              <Guitar size={14} />
             </Button>
           </Tooltip>
         )}

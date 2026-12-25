@@ -103,11 +103,15 @@ GitHub Actions (`.github/workflows/ci.yml`) runs all three on every push to
   `supabase migration list --remote` first: anything applied by hand in the
   SQL editor must be marked with `supabase migration repair --status applied <version>`.
 - Edge functions (`supabase/functions/`): deploy with
-  `supabase functions deploy embed-song search-songs identify-song`.
-- `identify-song` (the library's Listen button) needs an [AudD](https://audd.io)
-  API token: `supabase secrets set AUDD_API_TOKEN=<token>`. AudD is a paid
-  service, so requests are capped at 30 per user and 200 in total per day
-  (`20261225020000_identify_quota.sql`).
+  `supabase functions deploy embed-song search-songs`.
+- Finding a song by singing uses the browser's own voice typing matched against
+  lyrics already in the library (`src/lib/findSong.js`): no key, no cost. It
+  can't name a song the library doesn't have. Firefox has no voice typing, so
+  the words are typed there.
+- Play styles (Ambient, Ringing, Full chords, Low rhythm): shapes come from
+  `src/lib/voicings/worship.js`, how to play them from `src/lib/playStyles.js`.
+  The chart, the side guide, the stage view and suggested EG parts all read
+  those two files, so change a style there and it changes everywhere.
 - Deploy the app before applying `20261225000000_eg_parts.sql`. Older copies of
   the app keep writing to `songs.electric_guitar_notes`; the panel offers to
   import anything added there afterwards.
@@ -154,10 +158,10 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Favourites (per user, starred from the card or song view)
 - Sort by title, artist, recently added, recently played
 - Import from `.docx`, `.pdf`, or a photo of a chord sheet (on-device OCR via tesseract.js)
-- Listen: name a playing recording and open it from the library, or start a new
-  song from it. New Song can also look a title up on MusicBrainz
-- Electric guitar parts: several per song, tone notes per section, a
-  chord-based suggestion, and a draft lick from a recorded single-note line
+- Find a song by singing, saying or typing a line, matched against the lyrics in
+  the library. New Song can look a title up on MusicBrainz
+- Electric guitar parts: several per song, tone notes per section,
+  suggestions for one or two guitars worked out from the chords and sections, and a draft lick from a recorded single-note line
   (processed on the device). Removed licks and archived parts can be restored
 - Practice: reference link, slow-down and named loops for a local audio file
 - Arrangement editor: reorder, repeat and cut sections
@@ -252,7 +256,7 @@ src/
 │   ├── nashville.js    , Nashville number system
 │   ├── hooks.js        , React hooks (useSongs, useSetlist, useTheme…)
 │   ├── pdf.js / docxExport.js, PDF + DOCX export
-│   └── voicings/       , Chord voicing catalog, fretboard, capo, audio
+│   └── voicings/       , Voicing engine (worship.js), catalog, fretboard, audio
 ├── components/
 │   ├── ui/            , Primitives (Button, Input, Badge, Modal…)
 │   ├── song/          , SongRenderer, TransposeControls, SongCard
@@ -267,7 +271,7 @@ src/
 │   ├── Setlists.jsx   , Setlist list
 │   ├── SetlistView.jsx, Setlist editor with DnD
 │   ├── ImportView.jsx , Bulk import
-│   └── ChordVoicings.jsx, Voicing library
+│   └── ChordVoicings.jsx, Guitar shapes: progressions, library, flashcards
 ├── App.jsx            , Router (lazy-loaded views)
 ├── main.jsx           , Entry point
 └── index.css          , CSS variables + chord sheet styles
