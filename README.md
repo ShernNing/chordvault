@@ -208,6 +208,7 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Create named setlists
 - Drag-and-drop reorder
 - Per-slot key and capo override (applies only within the setlist)
+- Add the same song more than once, each time with its own key, capo and arrangement
 - Per-slot arrangement: reorder, repeat or cut sections for one setlist without changing the song
 - Segment dividers (e.g. "Communion"), optionally forcing a new PDF page
 - Perform mode: full-screen, auto-scroll, metronome in 4/4, 3/4 or 6/8, and a page-turner pedal that scrolls the chart, then changes song at the end

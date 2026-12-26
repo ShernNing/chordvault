@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   ArrowLeft,
   Edit3,
@@ -37,8 +37,8 @@ import {
   deleteSongRecord,
   addSongToSetlist,
 } from "../lib/hooks";
-import { DuplicateSlotError } from "../lib/supabaseOps";
 import { serializeParsedContent } from "../lib/serializeContent";
+import { slotTranspose } from "../lib/slotLink";
 import {
   transposeKey,
   getCapoShapeKey,
@@ -110,10 +110,19 @@ export default function SongView() {
   const canDelete = canDeleteSong(song);
 
   // Per-song transpose state stored in localStorage
-  const [transpose, setTranspose] = useLocalStorage(`cv-transpose-${id}`, {
-    semitones: 0,
-    capo: 0,
-  });
+  const [savedTranspose, setSavedTranspose] = useLocalStorage(
+    `cv-transpose-${id}`,
+    { semitones: 0, capo: 0 },
+  );
+  // Opened from a setlist: start in that entry's key and capo. Changes made here
+  // last for this visit only; the saved state above and the setlist stay as is.
+  const [searchParams] = useSearchParams();
+  const fromSetlist = slotTranspose(searchParams, song?.original_key);
+  const [visitTranspose, setVisitTranspose] = useState(null);
+  const transpose = fromSetlist
+    ? (visitTranspose ?? fromSetlist)
+    : savedTranspose;
+  const setTranspose = fromSetlist ? setVisitTranspose : setSavedTranspose;
   const [twoColumn, setTwoColumn] = useLocalStorage(`cv-2col-${id}`, "auto");
   const [nashville, setNashville] = useLocalStorage("cv-nashville", false);
   const [play, setPlay] = usePlayStyle();
@@ -241,6 +250,8 @@ export default function SongView() {
       }
       await update(updates);
       setTranspose({ semitones: 0, capo: transpose.capo });
+      // The saved shift was counted from the old key, so it goes too.
+      if (fromSetlist) setSavedTranspose((t) => ({ ...t, semitones: 0 }));
       setConfirmSaveKey(false);
       toast.success(`Saved ${displayKey} as the song's key`);
     } catch (e) {
@@ -464,20 +475,21 @@ export default function SongView() {
     if (!chosenSetlistId || addingToSetlist) return;
     setAddingToSetlist(true);
     try {
-      await addSongToSetlist(
+      const slot = await addSongToSetlist(
         chosenSetlistId,
         song.id,
-        song.original_key || null,
+        displayKey || null, // the key on screen, so a transposed view carries over
         transpose.capo,
       );
       const dest =
         setlists.find((s) => s.id === chosenSetlistId)?.name || "setlist";
       setAddToSetlistOpen(false);
       setChosenSetlistId("");
-      toast.success(`Added to ${dest}`);
+      toast.success(
+        `Added to ${dest}${slot.repeat ? " again" : ""}${displayKey ? ` in ${displayKey}` : ""}`,
+      );
     } catch (e) {
-      if (e instanceof DuplicateSlotError) toast.error("Already in this setlist");
-      else toast.error(e.message || "Could not add to setlist");
+      toast.error(e.message || "Could not add to setlist");
     } finally {
       setAddingToSetlist(false);
     }
@@ -706,7 +718,11 @@ export default function SongView() {
       {/* Save key rewrites the song → same as editing (superuser, or leader on
           their own song). Everyone can still transpose freely for viewing;
           only persisting it is gated. */}
-      {canEdit && transpose.semitones !== 0 && song.original_key && (
+      {/* Not offered for the setlist's own key: that is meant for one set. */}
+      {canEdit &&
+        transpose.semitones !== 0 &&
+        transpose.semitones !== fromSetlist?.semitones &&
+        song.original_key && (
         <div className='no-print flex items-center justify-between gap-3 px-3 py-2 bg-[var(--color-accent-soft)] border border-[var(--color-border)] rounded-lg'>
           <span className='text-xs text-[var(--color-ink-soft)]'>
             Save <strong className='font-mono'>{displayKey}</strong> as this
@@ -951,7 +967,14 @@ export default function SongView() {
         ) : (
           <>
             <p className='text-sm text-[var(--color-ink-soft)] mb-4'>
-              Add <strong>"{song.title}"</strong> to:
+              Add <strong>"{song.title}"</strong>
+              {displayKey && (
+                <>
+                  {" "}
+                  in <strong className='font-mono'>{displayKey}</strong>
+                </>
+              )}{" "}
+              to:
             </p>
             <Select
               value={chosenSetlistId}

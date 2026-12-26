@@ -287,7 +287,7 @@ export async function deleteSongRecord(id) {
   afterSongDeleted(id)
 }
 
-/** Add a song to a setlist and mark that setlist stale. Throws DuplicateSlotError. */
+/** Add a song to a setlist and mark that setlist stale. The slot's `repeat` is true if it was already in there. */
 export async function addSongToSetlist(setlistId, songId, chosenKey = null, capo = 0) {
   const slot = await supabaseSetlistOps.addSong(setlistId, songId, chosenKey, capo)
   markSetlistStale(setlistId)

@@ -4,7 +4,6 @@ import { Search, Plus, Music2, Trash2, ListMusic, X, RefreshCw, Star, LogIn, Mic
 import { useSongs, useSearch, useSetlists, useSemanticSearch, useSongFavorites, addSongToSetlist } from '../lib/hooks'
 import { filterFavorites } from '../lib/favorites'
 import { useAuth, requestSignIn } from '../lib/AuthContext'
-import { DuplicateSlotError } from '../lib/supabaseOps'
 import { selectRelatedSongs } from '../lib/relatedSongs'
 import { Button, Select, EmptyState, ErrorState, SongCardSkeleton, Modal, Tooltip } from '../components/ui'
 import SongCard from '../components/song/SongCard'
@@ -119,21 +118,21 @@ export default function Dashboard() {
     setBulkAdding(true)
     const dest = setlists.find(s => s.id === chosenSetlistId)?.name || 'setlist'
     let added = 0
-    let dupes = 0
+    let repeats = 0
     const failed = []
     try {
       for (const songId of selectedIds) {
         const song = songs.find(s => s.id === songId)
         try {
-          await addSongToSetlist(chosenSetlistId, songId, song?.original_key || null, 0)
+          const slot = await addSongToSetlist(chosenSetlistId, songId, song?.original_key || null, 0)
           added++
+          if (slot.repeat) repeats++
         } catch (e) {
-          if (e instanceof DuplicateSlotError) dupes++
-          else failed.push({ title: song?.title || 'Unknown', message: e?.message })
+          failed.push({ title: song?.title || 'Unknown', message: e?.message })
         }
       }
       if (added) toast.success(`Added ${added} song${added === 1 ? '' : 's'} to ${dest}`)
-      if (dupes) toast.info(`${dupes} already in ${dest}, skipped`)
+      if (repeats) toast.info(`${repeats} of them ${repeats === 1 ? 'was' : 'were'} already in ${dest}, so now in there again`)
       if (failed.length) {
         toast.error(
           `Could not add ${failed.length}: ${failed.map(f => f.title).slice(0, 5).join(', ')} (${failed[0].message || 'error'})`,

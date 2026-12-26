@@ -383,7 +383,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
         <div className='max-w-3xl mx-auto'>
           <div ref={chartRef}>
           <SongRenderer
-            key={song.id}
+            key={slot.id}
             parsedContent={song.parsed_content}
             semitones={shapeSemitones}
             targetKey={shapeKey}
@@ -400,7 +400,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
       {egOpen && (
         <aside className='h-[42%] md:h-auto md:w-[380px] shrink-0 border-t md:border-t-0 md:border-l border-[var(--color-border)]'>
           <EgStagePanel
-            key={song.id}
+            key={slot.id}
             song={song}
             semitones={
               displayKey && song.original_key

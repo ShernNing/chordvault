@@ -60,6 +60,7 @@ import { PrintPage } from "../components/song/SongRenderer";
 import { packPages } from "../lib/pdfPacking";
 import { measureSetlistItems } from "../lib/printMeasure";
 import { numberSlots } from "../lib/setlistSegments";
+import { slotSongPath } from "../lib/slotLink";
 import { Menu, MenuGroup, MenuItem } from "../components/ui/Menu";
 import ArrangementEditor from "../components/song/ArrangementEditor";
 import { arrangeSlot, packPlan, planText, unpackPlan } from "../lib/arrangement";
@@ -68,7 +69,6 @@ import SetlistFullEditor from "../components/setlist/SetlistFullEditor";
 import SetlistPerformer from "../components/setlist/SetlistPerformer";
 import SetlistEgPanel from "../components/setlist/SetlistEgPanel";
 import { useToast } from "../lib/toast";
-import { DuplicateSlotError } from "../lib/supabaseOps";
 import {
   Button,
   Input,
@@ -267,11 +267,7 @@ export default function SetlistView() {
     try {
       await addSong(song.id, song.original_key, 0);
     } catch (e) {
-      toast.error(
-        e instanceof DuplicateSlotError
-          ? "Already in this setlist"
-          : `Couldn't add song: ${e?.message || e}`,
-      );
+      toast.error(`Couldn't add song: ${e?.message || e}`);
     } finally {
       setAddingSongIds((prev) => {
         const next = new Set(prev);
@@ -290,10 +286,17 @@ export default function SetlistView() {
     );
   });
 
-  // Songs not already in this setlist
-  const addableSongs = filteredSongs.filter(
-    (song) => !slots.some((slot) => slot.song_id === song.id),
-  );
+  // Songs already in the set stay addable (same song, another key); the panel
+  // shows the keys they are in so a repeat is never a surprise.
+  const keysInSet = new Map();
+  for (const slot of slots) {
+    if (!slot.song) continue;
+    const keys = keysInSet.get(slot.song_id) || [];
+    keysInSet.set(slot.song_id, [
+      ...keys,
+      slot.chosen_key || slot.song.original_key || "no key",
+    ]);
+  }
 
   const handleExportPDF = async (slotsOverride) => {
     setExporting(true);
@@ -724,14 +727,14 @@ export default function SetlistView() {
               />
             </div>
             <div className='space-y-1 max-h-80 overflow-y-auto'>
-              {addableSongs.length === 0 ? (
+              {filteredSongs.length === 0 ? (
                 <p className='text-xs text-[var(--color-ink-muted)] text-center py-4'>
                   {searchQuery
                     ? "No matching songs"
-                    : "All songs already added"}
+                    : "No songs in your library yet"}
                 </p>
               ) : (
-                addableSongs.map((song) => (
+                filteredSongs.map((song) => (
                   <button
                     key={song.id}
                     onClick={() => handleAddSong(song)}
@@ -755,6 +758,11 @@ export default function SetlistView() {
                     {song.artist && (
                       <span className='text-[10px] text-[var(--color-ink-muted)]'>
                         {song.artist}
+                      </span>
+                    )}
+                    {keysInSet.has(song.id) && (
+                      <span className='block text-[10px] text-[var(--color-accent-text)]'>
+                        In this set: {keysInSet.get(song.id).join(", ")}
                       </span>
                     )}
                   </button>
@@ -952,6 +960,15 @@ function SortableSlot({
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const displayKey = localKey || slot.song?.original_key;
+  // Minor songs move between minor keys. A key spelled another way (Gb for F#)
+  // is still listed, so the picker always shows the slot's real key.
+  const songKeys = slot.song?.original_key?.endsWith("m")
+    ? ALL_KEYS.map((k) => `${k}m`)
+    : ALL_KEYS;
+  const keyOptions =
+    displayKey && !songKeys.includes(displayKey)
+      ? [displayKey, ...songKeys]
+      : songKeys;
   const capoHint =
     displayKey && localCapo > 0 ? getCapoDisplay(displayKey, localCapo) : null;
 
@@ -1029,7 +1046,7 @@ function SortableSlot({
               </span>
             ) : (
               <Link
-                to={`/songs/${slot.song_id}`}
+                to={slotSongPath(slot.song_id, displayKey, localCapo)}
                 className='text-sm font-semibold text-[var(--color-ink)] hover:underline truncate block'
               >
                 {slot.song?.title || "Unknown song"}
@@ -1088,7 +1105,7 @@ function SortableSlot({
               className='h-6 text-[11px] w-16 py-0'
             >
               <option value=''>—</option>
-              {ALL_KEYS.map((k) => (
+              {keyOptions.map((k) => (
                 <option key={k} value={k}>
                   {k}
                 </option>

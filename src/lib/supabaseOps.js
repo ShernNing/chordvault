@@ -25,13 +25,6 @@ export class PermissionError extends Error {
   }
 }
 
-export class DuplicateSlotError extends Error {
-  constructor(message = 'Already in this setlist') {
-    super(message)
-    this.name = 'DuplicateSlotError'
-  }
-}
-
 export const supabaseSongOps = {
   async getAll() {
     const { data, error } = await supabase.from('songs').select('*').order('title')
@@ -324,17 +317,18 @@ export const supabaseSetlistOps = {
     return { rows, nextPosition }
   },
 
-  // Throws DuplicateSlotError when the song is already in the setlist.
+  // A song may sit in a setlist more than once (e.g. played again in another
+  // key): each slot has its own key, capo and arrangement. `repeat` on the
+  // result says the song was already there, so callers can mention it.
   async addSong(setlistId, songId, chosenKey = null, capo = 0) {
     const { rows, nextPosition: position } = await this._slotState(setlistId)
-    if (rows.some(r => r.song_id === songId)) throw new DuplicateSlotError()
     const { data, error } = await supabase
       .from('setlist_songs')
       .insert({ setlist_id: setlistId, song_id: songId, position, chosen_key: chosenKey, capo })
       .select()
       .single()
     if (error) throw error
-    return data
+    return { ...data, repeat: rows.some(r => r.song_id === songId) }
   },
 
   async addDivider(setlistId, label, pageBreak = false) {

@@ -38,7 +38,6 @@ import {
   escapeLike,
   quoteFilterValue,
   PermissionError,
-  DuplicateSlotError,
 } from './supabaseOps'
 
 const queue = (table, ...results) => { (h.state.queues[table] ||= []).push(...results) }
@@ -140,16 +139,38 @@ describe('supabaseSetlistOps', () => {
     await expect(supabaseSetlistOps.getWithSongs('L')).rejects.toEqual({ message: 'boom' })
   })
 
-  it('addSong uses max(position)+1 and blocks duplicates', async () => {
+  it('addSong uses max(position)+1', async () => {
     queue('setlist_songs',
       { data: [{ song_id: 'a', position: 0 }, { song_id: 'b', position: 5 }], error: null },
       { data: { id: 'new' }, error: null })
-    await supabaseSetlistOps.addSong('L', 'c')
+    const slot = await supabaseSetlistOps.addSong('L', 'c')
+    expect(slot).toEqual({ id: 'new', repeat: false })
     const insert = h.state.calls[1].ops.find(o => o[0] === 'insert')
     expect(insert[1].position).toBe(6)
+  })
 
-    queue('setlist_songs', { data: [{ song_id: 'a', position: 0 }], error: null })
-    await expect(supabaseSetlistOps.addSong('L', 'a')).rejects.toBeInstanceOf(DuplicateSlotError)
+  it('addSong adds a song again as its own slot, in its own key', async () => {
+    queue('setlist_songs',
+      { data: [{ song_id: 'a', position: 0 }], error: null },
+      { data: { id: 'x2' }, error: null })
+    const slot = await supabaseSetlistOps.addSong('L', 'a', 'D', 2)
+    expect(slot).toEqual({ id: 'x2', repeat: true })
+    const insert = h.state.calls[1].ops.find(o => o[0] === 'insert')
+    expect(insert[1]).toEqual({ setlist_id: 'L', song_id: 'a', position: 1, chosen_key: 'D', capo: 2 })
+  })
+
+  it('getWithSongs keeps both slots of a repeated song, each with its own key', async () => {
+    queue('setlists', { data: { id: 'L' }, error: null })
+    queue('setlist_songs', {
+      data: [
+        { id: 'x1', song_id: 'a', position: 0, chosen_key: 'G' },
+        { id: 'x2', song_id: 'a', position: 1, chosen_key: 'A' },
+      ],
+      error: null,
+    })
+    queue('songs', { data: [{ id: 'a', title: 'A' }], error: null })
+    const r = await supabaseSetlistOps.getWithSongs('L')
+    expect(r.songs.map(s => [s.id, s.song.title, s.chosen_key])).toEqual([['x1', 'A', 'G'], ['x2', 'A', 'A']])
   })
 
   it('reorderSongs uses the atomic RPC and throws on error', async () => {
