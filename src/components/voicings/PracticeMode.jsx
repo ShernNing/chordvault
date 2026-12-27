@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Eye, EyeOff, RotateCw, Check, X as XIcon } from 'lucide-react'
 import FretboardDiagram from './FretboardDiagram'
-import { VOICINGS } from '../../lib/voicings/catalog'
+import { VOICINGS as ALL } from '../../lib/voicings/catalog'
 import { useLocalStorage } from '../../lib/hooks'
 import { motion, AnimatePresence, AnimatedNumber, spring, ease } from '../../lib/motion'
+
+// Octaves hold one note, so there is no chord to name.
+const VOICINGS = ALL.filter((v) => v.family !== 'octave')
 
 function pickRandomVoicing(prev) {
   if (VOICINGS.length === 0) return null

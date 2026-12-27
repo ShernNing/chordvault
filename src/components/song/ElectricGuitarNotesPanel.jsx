@@ -17,8 +17,14 @@ import {
 import FretboardDiagram from "../voicings/FretboardDiagram";
 import { EntryBody, LickTabStrip, PlayLineButton, ToneNote } from "./EgEntryView";
 import LeadLineFinder from "./LeadLineFinder";
-import { fretKey, rankShapes } from "../../lib/voicings/worship";
-import { transposeKey } from "../../lib/transposition";
+import ShapeChooser from "../voicings/ShapeChooser";
+import { shapeOptions } from "../../lib/voicings/switching";
+import { mergeStores, readShapes } from "../../lib/voicings/songShapes";
+import { fretKey } from "../../lib/voicings/worship";
+import { formatFrets } from "../../lib/voicings/notes";
+import { changeShape, likelyStyle, sectionChords, writtenChord } from "../../lib/egShapes";
+import { useOwnShapes } from "../../lib/useOwnShapes";
+import { transposeKey, transposeParsedContent } from "../../lib/transposition";
 import {
   STRING_LABELS,
   displayEntry,
@@ -115,6 +121,9 @@ export default function ElectricGuitarNotesPanel({
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [toneSection, setToneSection] = useState(null);
+  const [shaping, setShaping] = useState(null); // { id, section } while choosing a shape
+  const [undoShapes, setUndoShapes] = useState(null); // stored entries before the last change
+  const [fitRest, setFitRest] = useState(null); // null: on for suggested parts
   const [suggesting, setSuggesting] = useState(false);
   const [finding, setFinding] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -129,6 +138,16 @@ export default function ElectricGuitarNotesPanel({
   const groups = useMemo(
     () => partSections(part, song.parsed_content),
     [part, song.parsed_content],
+  );
+  const [ownShapes] = useOwnShapes(song.id);
+  const chordsIn = useMemo(
+    () =>
+      sectionChords(
+        semitones
+          ? transposeParsedContent(song.parsed_content || [], semitones, displayKey)
+          : song.parsed_content,
+      ),
+    [song.parsed_content, semitones, displayKey],
   );
   const archived = allParts.filter((p) => p.archived_at);
   const stranded = useMemo(
@@ -198,7 +217,13 @@ export default function ElectricGuitarNotesPanel({
 
   const addSuggested = (plan) => {
     const built = plan.roles.map((role) =>
-      suggestPart(song.parsed_content, role, { key: storedSongKey, bpm: song.bpm, meter: getSongMeter(song) }),
+      suggestPart(song.parsed_content, role, {
+        key: storedSongKey,
+        bpm: song.bpm,
+        meter: getSongMeter(song),
+        // Shapes already chosen for this style go into the part too.
+        ...readShapes(mergeStores(song.inline_voicings, ownShapes), role, 0),
+      }),
     );
     if (!built.some((p) => p.entries.length)) {
       toast.error("No chords in this song to build a part from");
@@ -221,12 +246,79 @@ export default function ElectricGuitarNotesPanel({
     const original = part.entries.find((e) => e.id === draft.id) || null;
     const entry = toStoredEntry(draft, original, shift, storedKey);
     if (!entry) return;
+    // A chord written by hand stays put when its neighbours are re-fitted.
+    if (entryType(entry) === "chord" && fretKey(entry.frets) !== fretKey(original?.frets)) entry.picked = true;
     const ok = await attempt(() =>
       eg.mutatePart(part.id, (p) => upsertEntry(p, entry)),
     );
     // Reopen a fresh draft of the same type and section, so a run of chords in
     // one part can be added back-to-back.
     if (ok) setDraft(keepAdding ? emptyDraft(entryType(draft), entry.section) : null);
+  };
+
+  // Everything the shape chooser needs for the entry being changed, as shown.
+  const shapingView = () => {
+    const group = shaping && groups.find((g) => g.section === shaping.section);
+    if (!group) return null;
+    const entries = group.entries
+      .map((e) => displayEntry(e, shift, displayKey))
+      .filter((e) => entryType(e) === "chord");
+    const at = entries.findIndex((e) => e.id === shaping.id);
+    if (at < 0) return null;
+    const section = group.section === UNSECTIONED ? "" : group.section;
+    const chords = chordsIn.get(section.toLowerCase()) || [];
+    return {
+      entries,
+      section,
+      chords,
+      entry: entries[at],
+      before: entries[at - 1] || null,
+      after: entries[at + 1] || null,
+      style: likelyStyle(entries, chords, displayKey, play.style),
+    };
+  };
+  const view = shapingView();
+  const fit = fitRest ?? part?.source === "suggested";
+
+  const pickEntryShape = async (shape) => {
+    const changed = changeShape(view.entries, view.entry.id, shape, {
+      chords: view.chords,
+      style: view.style,
+      key: displayKey,
+      section: view.section,
+      fit,
+    });
+    const stored = new Map(part.entries.map((e) => [e.id, e]));
+    const next = changed.map((e) =>
+      toStoredEntry({ ...e, _displayKey: displayKey }, { ...stored.get(e.id), ...(e.picked && { picked: true }) }, shift, storedKey),
+    );
+    const before = changed.map((e) => stored.get(e.id));
+    const ok = await attempt(() =>
+      eg.mutatePart(part.id, (p) => ({
+        entries: p.entries.map((e) => next.find((n) => n.id === e.id) || e),
+      })),
+    );
+    if (ok)
+      setUndoShapes({
+        partId: part.id,
+        entries: before,
+        moved: changed.filter((e) => e.id !== view.entry.id && fretKey(e.frets) !== fretKey(view.entries.find((v) => v.id === e.id).frets)).map((e) => e.chord),
+      });
+  };
+
+  const undoShape = async () => {
+    const ok = await attempt(() =>
+      eg.mutatePart(undoShapes.partId, (p) => ({
+        entries: p.entries.map((e) => undoShapes.entries.find((n) => n.id === e.id) || e),
+      })),
+    );
+    if (ok) setUndoShapes(null);
+  };
+  const openShapes = (id, section) => {
+    if (!leaveDraft()) return;
+    setDraft(null);
+    setUndoShapes(null);
+    setShaping({ id, section });
   };
 
   // The line arrives in the key on screen; toStoredEntry notes that key with it.
@@ -264,6 +356,9 @@ export default function ElectricGuitarNotesPanel({
       draft={draft}
       setDraft={setDraft}
       sections={sectionChoices}
+      songKey={displayKey}
+      style={play.style}
+      prev={draft.id === "new" ? lastChordIn(groups, draft.section, shift, displayKey) : null}
       saving={saving}
       onSave={() => saveEntry()}
       onSaveAndAdd={() => saveEntry(true)}
@@ -538,6 +633,11 @@ export default function ElectricGuitarNotesPanel({
                     key={entry.id}
                     entry={displayEntry(entry, shift, displayKey)}
                     bpm={song.bpm}
+                    onShape={
+                      editable && entryType(entry) === "chord"
+                        ? () => openShapes(entry.id, section)
+                        : null
+                    }
                     onEdit={
                       editable
                         ? () =>
@@ -670,8 +770,45 @@ export default function ElectricGuitarNotesPanel({
           )}
         </footer>
       </aside>
+      {view && (
+        <ShapeChooser
+          key={view.entry.id}
+          chord={writtenChord(view.entry.chord, view.chords)}
+          where={view.section}
+          songKey={displayKey}
+          style={view.style}
+          current={{ name: view.entry.chord, frets: view.entry.frets }}
+          before={neighbour(view.before, () => setShaping({ ...shaping, id: view.before.id }))}
+          after={neighbour(view.after, () => setShaping({ ...shaping, id: view.after.id }))}
+          note={undoShapes?.moved.length ? `Moved to stay close: ${undoShapes.moved.join(", ")}` : ""}
+          onUndo={undoShapes ? undoShape : null}
+          onPick={pickEntryShape}
+          onClose={() => setShaping(null)}
+        >
+          {view.entries.length > 1 && (
+            <label className='flex items-center gap-2 text-xs text-[var(--color-ink-soft)]'>
+              <input
+                type='checkbox'
+                checked={fit}
+                onChange={(e) => setFitRest(e.target.checked)}
+                className='w-4 h-4 accent-[var(--color-ink)]'
+              />
+              Move the other chords in this section to stay close
+            </label>
+          )}
+        </ShapeChooser>
+      )}
     </>
   );
+}
+
+const neighbour = (entry, onGo) => entry && { name: entry.chord, frets: entry.frets, onGo };
+
+/** Shape of the last chord in a section, so a new one can follow on from it. */
+function lastChordIn(groups, section, shift, displayKey) {
+  const group = groups.find((g) => g.section.toLowerCase() === (section || "").trim().toLowerCase());
+  const last = group?.entries.filter((e) => entryType(e) === "chord").pop();
+  return last ? displayEntry(last, shift, displayKey).frets : null;
 }
 
 function Notice({ children }) {
@@ -825,7 +962,7 @@ function AddTone({ sections, saving, onSave }) {
 
 // ─── Entry card display ───────────────────────────────────────────────────
 
-function EntryCard({ entry, bpm = null, onEdit, onRemove, onRestore }) {
+function EntryCard({ entry, bpm = null, onShape = null, onEdit, onRemove, onRestore }) {
   const type = entryType(entry);
   return (
     <article className='p-2 border border-[var(--color-border)] rounded bg-[var(--color-bg-warm)]'>
@@ -848,6 +985,16 @@ function EntryCard({ entry, bpm = null, onEdit, onRemove, onRestore }) {
               className='flex items-center gap-1 text-xs px-1.5 py-0.5 rounded hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)]'
             >
               <RotateCcw size={12} /> Restore
+            </button>
+          )}
+          {onShape && (
+            <button
+              type='button'
+              onClick={onShape}
+              aria-label={`Change the shape for ${entry.chord}`}
+              className='text-xs px-1.5 py-0.5 rounded hover:bg-[var(--color-bg)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'
+            >
+              Change shape
             </button>
           )}
           {onEdit && (
@@ -884,6 +1031,9 @@ function EntryEditor({
   draft,
   setDraft,
   sections,
+  songKey = null,
+  style = null,
+  prev = null,
   saving,
   onSave,
   onSaveAndAdd,
@@ -904,7 +1054,7 @@ function EntryEditor({
       </div>
 
       {type === "chord" ? (
-        <ChordEditor draft={draft} setDraft={setDraft} />
+        <ChordEditor draft={draft} setDraft={setDraft} songKey={songKey} style={style} prev={prev} />
       ) : (
         <LickEditor draft={draft} setDraft={setDraft} />
       )}
@@ -978,15 +1128,15 @@ function EntryEditor({
 
 // ─── Chord editor: click-grid + catalog picker ────────────────────────────
 
-function ChordEditor({ draft, setDraft }) {
+function ChordEditor({ draft, setDraft, songKey, style, prev }) {
   const suggestions = useMemo(() => {
     const ch = draft.chord?.trim();
     if (!ch) return [];
     const seen = new Set();
-    return ["flow", "rhythm"]
-      .flatMap((style) => rankShapes(ch, { style }).slice(0, style === "flow" ? 8 : 2))
+    const { best, groups } = shapeOptions(ch, { style, key: songKey, prev });
+    return [...best, ...groups.flatMap((g) => g.items.slice(0, 4))]
       .filter((s) => !seen.has(fretKey(s.frets)) && seen.add(fretKey(s.frets)));
-  }, [draft.chord]);
+  }, [draft.chord, style, songKey, prev]);
 
   const setFret = (stringIdx, val) => {
     const next = [...draft.frets];
@@ -1017,13 +1167,14 @@ function ChordEditor({ draft, setDraft }) {
                 key={i}
                 onClick={() => setDraft({ ...draft, frets: s.frets.slice() })}
                 className='shrink-0 border border-[var(--color-border)] rounded hover:border-[var(--color-accent)] p-1 bg-[var(--color-bg)]'
-                title={`Use ${s.frets.map((f) => (f == null ? "x" : f)).join(" ")}`}
+                aria-label={`Use ${s.name}, ${formatFrets(s.frets)}`}
               >
                 <FretboardDiagram
                   frets={s.frets}
                   width={70}
                   responsive={false}
                 />
+                <span className='block text-[10px] text-[var(--color-ink-soft)]'>{s.name}</span>
               </button>
             ))}
           </div>

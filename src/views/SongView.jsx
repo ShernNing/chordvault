@@ -82,7 +82,9 @@ import TransposeControls from "../components/song/TransposeControls";
 import PerformBar from "../components/song/PerformBar";
 import ChordPlayer from "../components/song/ChordPlayer";
 import VocalRangeHelper from "../components/song/VocalRangeHelper";
-import VoicingDrawer from "../components/voicings/VoicingDrawer";
+import SongShapeChooser from "../components/voicings/SongShapeChooser";
+import { useSongShapes } from "../lib/useSongShapes";
+import { styleIn } from "../lib/voicings/worship";
 import SongVoicingsPanel from "../components/voicings/SongVoicingsPanel";
 import ElectricGuitarNotesPanel from "../components/song/ElectricGuitarNotesPanel";
 import EgStagePanel from "../components/song/EgStagePanel";
@@ -126,13 +128,6 @@ export default function SongView() {
   const [twoColumn, setTwoColumn] = useLocalStorage(`cv-2col-${id}`, "auto");
   const [nashville, setNashville] = useLocalStorage("cv-nashville", false);
   const [play, setPlay] = usePlayStyle();
-  const sectionNotes = useMemo(
-    () =>
-      play.on && play.notes === "chart"
-        ? chartNotes(song?.parsed_content, play.style)
-        : null,
-    [play, song?.parsed_content],
-  );
   const [bpm, setBpm] = useSongBpm(song, canEdit, (e) =>
     toast.error(`Tempo not shared: ${e?.message || e}`),
   );
@@ -181,7 +176,7 @@ export default function SongView() {
   const [confirmSaveKey, setConfirmSaveKey] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showFontPanel, setShowFontPanel] = useState(false);
-  const [activeVoicingChord, setActiveVoicingChord] = useState(null);
+  const [shapeSlot, setShapeSlot] = useState(null);
   const [showVoicingsPanel, setShowVoicingsPanel] = useState(false);
   const [showElectricPanel, setShowElectricPanel] = useState(false);
   const [showArrangement, setShowArrangement] = useState(false);
@@ -195,16 +190,40 @@ export default function SongView() {
 
   const printRef = useRef(null);
 
+  // The chart shows the shapes a hand plays, so below the capo.
+  const shapeKey = getCapoShapeKey(soundingKey, transpose.capo);
+  const shapeSemitones = transpose.semitones - transpose.capo;
+  const shapesShown = play.on && play.shapes;
+  const shapes = useSongShapes({
+    song,
+    semitones: shapeSemitones,
+    targetKey: shapeKey,
+    style: play.style,
+    enabled: shapesShown || showVoicingsPanel || !!shapeSlot,
+    onSave: canEdit ? (next) => handleSaveVoicings(next) : null,
+  });
+  const sectionNotes = useMemo(
+    () =>
+      play.on && play.notes === "chart"
+        ? chartNotes(song?.parsed_content, styleIn(shapes.plan, play.style))
+        : null,
+    [play, song?.parsed_content, shapes.plan],
+  );
+  const chooserShapes = {
+    ...shapes,
+    // Choosing a shape with shapes hidden would seem to do nothing: show them.
+    pick: (...args) => {
+      shapes.pick(...args);
+      if (!shapesShown) setPlay({ on: true, shapes: true });
+    },
+  };
+
   if (!id) return <ErrorState message='Invalid song ID' />;
   if (loading) return <SongViewSkeleton />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (!song) return <ErrorState message='Song not found' />;
 
   const displayKey = soundingKey;
-
-  // Chords to display = shape key (shifted down by capo frets)
-  const shapeKey = getCapoShapeKey(displayKey, transpose.capo);
-  const shapeSemitones = transpose.semitones - transpose.capo;
 
   // While performing, the docked panel carries the play style instead.
   const guideBeside =
@@ -332,7 +351,7 @@ export default function SongView() {
   const handleSaveVoicings = async (nextStore) => {
     try {
       await update({ inline_voicings: nextStore });
-      toast.success("Voicings saved");
+      toast.success("Shapes saved for everyone");
     } catch (e) {
       const msg = String(e?.message || e);
       toast.error(
@@ -827,6 +846,7 @@ export default function SongView() {
           <PlayStyleGuide
             song={song}
             styleId={play.style}
+            plan={shapes.plan}
             semitones={shapeSemitones}
             targetKey={shapeKey}
             bpm={song.bpm}
@@ -842,14 +862,12 @@ export default function SongView() {
         printRef={printRef}
         fontSize={fontSize}
         onLineTypeOverride={canEdit ? handleLineTypeOverride : null}
-        onChordClick={setActiveVoicingChord}
+        onChordClick={(chord, slot) => setShapeSlot(slot)}
         nashville={nashville}
-        voicings={play.on && play.shapes}
-        voicingStyle={play.style}
+        voicings={shapesShown}
+        shapes={shapes}
         sectionNotes={sectionNotes}
         sectionLeads={play.leads ? leads : null}
-        voicingStore={song.inline_voicings || null}
-        onSaveVoicings={canEdit ? handleSaveVoicings : null}
       />
       </div>
 
@@ -902,20 +920,21 @@ export default function SongView() {
         />
       )}
 
-      <VoicingDrawer
-        chord={activeVoicingChord}
-        songKey={shapeKey}
-        style={play.style}
-        onClose={() => setActiveVoicingChord(null)}
-      />
       {showVoicingsPanel && (
         <SongVoicingsPanel
           song={song}
-          semitones={shapeSemitones}
-          targetKey={shapeKey}
-          style={play.style}
+          shapes={shapes}
           onStyleChange={(style) => setPlay({ style })}
+          onChange={setShapeSlot}
           onClose={() => setShowVoicingsPanel(false)}
+        />
+      )}
+      {shapeSlot && (
+        <SongShapeChooser
+          shapes={chooserShapes}
+          slot={shapeSlot}
+          onSlot={setShapeSlot}
+          onClose={() => setShapeSlot(null)}
         />
       )}
       {showElectricPanel && (
@@ -1304,9 +1323,7 @@ function ChordSheetPage({
   onChordClick,
   nashville = false,
   voicings = false,
-  voicingStyle,
-  voicingStore = null,
-  onSaveVoicings = null,
+  shapes = null,
   sectionNotes = null,
   sectionLeads = null,
 }) {
@@ -1342,9 +1359,7 @@ function ChordSheetPage({
           onChordClick={onChordClick}
           nashville={nashville}
           voicings={voicings}
-          voicingStyle={voicingStyle}
-          voicingStore={voicingStore}
-          onSaveVoicings={onSaveVoicings}
+          shapes={shapes}
           sectionNotes={sectionNotes}
           sectionLeads={sectionLeads}
         />

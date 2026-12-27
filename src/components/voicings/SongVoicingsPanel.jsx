@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { X, FileDown } from 'lucide-react'
 import ShapeCard from './ShapeCard'
-import { STYLES, sectionSummary, styleById, voiceContent } from '../../lib/voicings/worship'
+import SectionShapes from './SectionShapes'
+import { STYLES, sectionSummary, styleById, styleIn } from '../../lib/voicings/worship'
 import { playNotes } from '../../lib/playStyles'
-import { transposeParsedContent } from '../../lib/transposition'
 import { exportSongToPDF, createPrintContainer } from '../../lib/pdf'
 import { useToast } from '../../lib/toast'
 import { useDialogA11y } from '../../lib/useDialogA11y'
@@ -26,23 +26,22 @@ const LIGHT_VARS = {
 
 /**
  * The whole song as chord shapes, section by section, with how to get from each
- * shape to the next. Uses the same shapes the chart shows for the same style.
+ * shape to the next. `shapes` (useSongShapes) is shared with the chart, so both show
+ * the same thing. onChange(slot) opens the chooser for one chord.
  */
-export default function SongVoicingsPanel({ song, semitones = 0, targetKey = null, style: styleId, onStyleChange, onClose }) {
+export default function SongVoicingsPanel({ song, shapes, onStyleChange, onChange, onClose }) {
   const printRef = useRef(null)
   const toast = useToast()
   const [exporting, setExporting] = useState(false)
-  const style = styleById(styleId)
-  const key = targetKey || song?.original_key || null
+  const style = styleById(shapes.style)
+  const { voiced, plan, songKey: key } = shapes
   const dialogRef = useDialogA11y({ onClose })
 
   const sections = useMemo(() => {
-    const content = semitones ? transposeParsedContent(song?.parsed_content || [], semitones, targetKey) : song?.parsed_content
     const seen = new Map()
-    const voiced = voiceContent(content, { style: style.id, key })
-    const notes = playNotes(voiced.map((s) => s.label), style.id)
+    const notes = playNotes(voiced.map((s) => s.label), styleIn(plan, style.id))
     return voiced.map((s, k) => {
-      const items = s.items.filter((it, i) => i === 0 || it.chord !== s.items[i - 1].chord)
+      const items = s.items.filter((it, i) => i === 0 || it.chord !== s.items[i - 1].chord || String(it.frets) !== String(s.items[i - 1].frets))
       // A loop played four times is one thing to learn: show it once.
       const { loop, times } = shortestLoop(items)
       const id = loop.map((i) => i.frets?.join() ?? i.chord).join('|')
@@ -50,7 +49,7 @@ export default function SongVoicingsPanel({ song, semitones = 0, targetKey = nul
       if (sameAs == null) seen.set(id, s.label || 'the start')
       return { ...s, loop, times, sameAs, advice: s.label ? notes[k].text : '' }
     })
-  }, [song?.parsed_content, semitones, targetKey, style.id, key])
+  }, [voiced, plan, style.id])
 
   const onExport = async () => {
     if (!printRef.current) return
@@ -58,6 +57,7 @@ export default function SongVoicingsPanel({ song, semitones = 0, targetKey = nul
     const container = createPrintContainer()
     try {
       container.innerHTML = printRef.current.innerHTML
+      container.querySelectorAll('.no-print').forEach((el) => el.remove())
       for (const [name, value] of Object.entries(LIGHT_VARS)) container.style.setProperty(name, value)
       container.style.color = '#000'
       container.style.background = '#fff'
@@ -93,7 +93,7 @@ export default function SongVoicingsPanel({ song, semitones = 0, targetKey = nul
               <X size={16} />
             </Button>
           </div>
-          <div className='w-full sm:w-auto order-3 sm:order-2 flex flex-wrap items-center gap-x-3 gap-y-1'>
+          <div className='w-full sm:w-auto order-3 sm:order-2 overflow-x-auto'>
             <Segmented label='Play style' options={STYLES} value={style.id} onChange={onStyleChange} />
           </div>
           <p className='w-full order-4 text-xs text-[var(--color-ink-soft)]'>
@@ -117,10 +117,11 @@ export default function SongVoicingsPanel({ song, semitones = 0, targetKey = nul
                   {s.sameAs ? `Same shapes as ${s.sameAs}.` : `${sectionSummary(s.loop)}.`}{' '}
                   {s.advice}
                 </p>
+                <SectionShapes section={s} shapes={shapes} />
                 {!s.sameAs && (
                   <div className='flex flex-wrap gap-x-4 gap-y-5'>
                     {s.loop.map((it, i) => (
-                      <ShapeCard key={i} {...it} written={it.chord} />
+                      <ShapeCard key={i} {...it} written={it.chord} onChange={() => onChange(it.slot)} />
                     ))}
                   </div>
                 )}

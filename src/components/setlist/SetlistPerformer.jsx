@@ -37,6 +37,8 @@ import { estimateSongSeconds, formatDuration } from "../../lib/songDuration";
 import SongRenderer from "../song/SongRenderer";
 import EgStagePanel from "../song/EgStagePanel";
 import { usePlayStyle } from "../../lib/usePlayStyle";
+import { useSavedShapes } from "../../lib/useOwnShapes";
+import { styleIn } from "../../lib/voicings/worship";
 import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
 import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm, useSongMeter } from "../../lib/egHooks";
@@ -91,12 +93,13 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
 
   // Style notes chosen for the chart carry over to the stage.
   const [play] = usePlayStyle();
+  const { plan } = useSavedShapes(song, play.style);
   const sectionNotes = useMemo(
     () =>
       play.on && play.notes === "chart"
-        ? chartNotes(song?.parsed_content, play.style)
+        ? chartNotes(song?.parsed_content, styleIn(plan, play.style))
         : null,
-    [play, song?.parsed_content],
+    [play, song?.parsed_content, plan],
   );
   const { parts } = useEgParts(song);
   const slotKey = slot ? slotDisplay(slot) : {};

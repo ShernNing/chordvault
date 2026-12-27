@@ -1,4 +1,4 @@
-import { isMovable } from './notes'
+import { isMovable } from './notes.js'
 
 const MAX_FRET = 22
 

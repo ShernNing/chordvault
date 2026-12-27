@@ -4,14 +4,15 @@ import ShapeCard from "../voicings/ShapeCard";
 import { ToneNote } from "./EgEntryView";
 import { Button } from "../ui";
 import { playNotes, styleGuide } from "../../lib/playStyles";
-import { styleById, voiceContent } from "../../lib/voicings/worship";
+import { styleById, styleIn, voiceContent } from "../../lib/voicings/worship";
 import { getSongMeter } from "../../lib/meter";
 import { transposeParsedContent } from "../../lib/transposition";
 
 /**
  * How to play this song in the chosen style: each section in order, then touch
  * and tone. `showShapes` adds the chord shapes, for when they are not already on
- * the chart beside it.
+ * the chart beside it. `picks` and `plan` are the choices saved for the song, so
+ * the shapes here are the ones on its chart.
  */
 export default function PlayStyleGuide({
   song,
@@ -19,6 +20,8 @@ export default function PlayStyleGuide({
   semitones = 0,
   targetKey = null,
   bpm = null,
+  picks = null,
+  plan = null,
   showShapes = false,
   onClose = null,
 }) {
@@ -30,18 +33,20 @@ export default function PlayStyleGuide({
     const content = semitones
       ? transposeParsedContent(song.parsed_content || [], semitones, targetKey)
       : song.parsed_content;
-    const voiced = voiceContent(content, { style: style.id, key });
-    const notes = playNotes(voiced.map((s) => s.label), style.id);
+    const voiced = voiceContent(content, { style: style.id, key, picks, plan });
+    const notes = playNotes(voiced.map((s) => s.label), styleIn(plan, style.id));
     const seen = new Set();
     return voiced.flatMap((s, i) => {
       const id = s.label.toLowerCase();
       if (seen.has(id)) return [];
       seen.add(id);
       const shapes = [];
-      for (const it of s.items) if (!shapes.some((x) => x.chord === it.chord)) shapes.push(it);
+      for (const it of s.items) {
+        if (!shapes.some((x) => x.chord === it.chord && String(x.frets) === String(it.frets))) shapes.push(it);
+      }
       return [{ ...notes[i], shapes }];
     });
-  }, [song.parsed_content, semitones, targetKey, key, style.id]);
+  }, [song.parsed_content, semitones, targetKey, key, style.id, picks, plan]);
 
   return (
     <div className='space-y-5'>
@@ -67,7 +72,7 @@ export default function PlayStyleGuide({
             {showShapes && (
               <div className='flex flex-wrap gap-x-3 gap-y-3 pt-1'>
                 {s.shapes.map((it) => (
-                  <ShapeCard key={it.chord} {...it} move='' prevFrets={null} written={it.chord} width={104} />
+                  <ShapeCard key={it.slot} {...it} move='' prevFrets={null} written={it.chord} width={104} />
                 ))}
               </div>
             )}

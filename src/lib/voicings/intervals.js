@@ -1,7 +1,7 @@
 // Interval naming relative to a chord's root.
 // Used for "intervals" display mode in FretboardDiagram.
 
-import { fretToMidi } from './notes'
+import { fretToMidi } from './notes.js'
 
 const PC_INDEX = {
   C: 0, 'B#': 0,

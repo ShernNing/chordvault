@@ -1,15 +1,10 @@
-import React, { useState, useMemo, useLayoutEffect } from "react";
-import { AlertTriangle, Save } from "lucide-react";
+import React, { useState } from "react";
+import { AlertTriangle, Save, Undo2 } from "lucide-react";
 import { transposeParsedContent } from "../../lib/transposition";
 import { annotateNashville, normalizeNashville } from "../../lib/nashville";
 import { normalizeSectionHeader, cleanSongTitle } from "../../lib/ingestion";
-import {
-  buildInlineVoicings,
-  cycleVoicing,
-  savedPicks,
-  withPicks,
-} from "../../lib/voicings/inlineVoicings";
 import InlineVoicingRow from "./InlineVoicingRow";
+import SectionShapes from "../voicings/SectionShapes";
 import { ChartLeads } from "./EgEntryView";
 import {
   PRINT_SONG_GAP,
@@ -223,7 +218,7 @@ function tokenInner(t, mode) {
 // Render chord-line text. When `onChordClick` is supplied, each chord token is
 // rendered as a clickable button, used to open the voicings drawer. Clicks
 // always carry the real chord name (t.text), even in Nashville modes.
-function renderChordTextInline(line, onChordClick, mode = "off") {
+function renderChordTextInline(line, onChordClick, mode = "off", lineIndex = null) {
   if (!line) return "";
   const hasNash =
     mode !== "off" && !!line.tokens?.some((t) => t.nashville != null);
@@ -242,7 +237,7 @@ function renderChordTextInline(line, onChordClick, mode = "off") {
         <button
           type='button'
           className='chord-token-btn'
-          onClick={() => onChordClick(t.text)}
+          onClick={() => onChordClick(t.text, `${lineIndex}:${i}`)}
         >
           {tokenInner(t, mode)}
         </button>
@@ -264,22 +259,14 @@ export default function SongRenderer({
   fontSize = 14,
   nashville = false,
   voicings = false,
-  voicingStyle = "ring",
-  voicingStore = null,
-  onSaveVoicings = null,
+  shapes = null,
   sectionNotes = null,
   sectionLeads = null,
 }) {
   const [overrides, setOverrides] = useState({});
-  const [voicingOverrides, setVoicingOverrides] = useState({});
-  const [savedVoicings, setSavedVoicings] = useState({});
-  const [savingVoicings, setSavingVoicings] = useState(false);
-  const showVoicings = voicings && !printMode;
-
-  // Hand-picked shapes persist to Supabase (songs.inline_voicings), kept apart
-  // per style and transposition. The rules, including picks saved by older
-  // versions, live in lib/voicings/inlineVoicings. No onSaveVoicings = read-only.
-  const voicingOpts = { style: voicingStyle, key: targetKey };
+  // Screen only. `shapes` comes from useSongShapes and is keyed by the same
+  // "lineIndex:tokenIndex" slots as the content drawn here.
+  const showVoicings = voicings && !!shapes && !printMode;
 
   const transposed =
     semitones !== 0
@@ -290,83 +277,6 @@ export default function SongRenderer({
     nashMode !== "off" && targetKey
       ? annotateNashville(transposed, targetKey, nashMode)
       : transposed;
-
-  // Screen-only: one voicing per chord occurrence, keyed "lineIndex:tokenIndex".
-  // Rebuilt when the song, transposition, or style changes. `content` is a pure
-  // function of these scalars, so depend on the scalars (not the fresh `content`
-  // ref, which changes every render while transposing).
-  const voicingMap = useMemo(
-    () =>
-      showVoicings
-        ? buildInlineVoicings(content, voicingOpts)
-        : null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showVoicings, parsedContent, semitones, targetKey, voicingStyle],
-  );
-
-  // Per-occurrence overrides are style-relative and position-keyed. On any
-  // change to the style, song, transposition, or the persisted store, reload
-  // the saved picks for the current combo (or clear to auto voice-leading).
-  useLayoutEffect(() => {
-    if (!showVoicings) {
-      setVoicingOverrides({});
-      setSavedVoicings({});
-      return;
-    }
-    // Saved picks are positional ("lineIndex:tokenIndex"). After an edit,
-    // arrangement or key change a slot can hold a different chord, so keep
-    // only picks whose recorded chord name still matches the chord there.
-    const raw = savedPicks(voicingStore, voicingStyle, semitones);
-    const saved = {};
-    for (const [slotKey, pick] of Object.entries(raw)) {
-      const here = voicingMap?.get(slotKey)?.name;
-      if (here && pick?.name === here) saved[slotKey] = pick;
-    }
-    setVoicingOverrides(saved);
-    setSavedVoicings(saved);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voicingStyle, parsedContent, semitones, targetKey, showVoicings, voicingStore]);
-
-  const buildNextStore = (picks) =>
-    withPicks(voicingStore, voicingStyle, semitones, picks);
-
-  const saveVoicings = async () => {
-    if (!onSaveVoicings || savingVoicings) return;
-    setSavingVoicings(true);
-    try {
-      await onSaveVoicings(buildNextStore(voicingOverrides));
-      setSavedVoicings(voicingOverrides);
-    } catch {
-      // Parent surfaces the error; keep the dirty state so the user can retry.
-    } finally {
-      setSavingVoicings(false);
-    }
-  };
-
-  const resetVoicings = async () => {
-    if (savingVoicings) return;
-    // If nothing is persisted, just drop the in-session picks locally.
-    if (!onSaveVoicings || Object.keys(savedVoicings).length === 0) {
-      setVoicingOverrides({});
-      setSavedVoicings({});
-      return;
-    }
-    setSavingVoicings(true);
-    try {
-      await onSaveVoicings(buildNextStore({}));
-      setVoicingOverrides({});
-      setSavedVoicings({});
-    } catch {
-      // keep state; parent surfaced the error
-    } finally {
-      setSavingVoicings(false);
-    }
-  };
-
-  const voicingsDirty =
-    JSON.stringify(voicingOverrides) !== JSON.stringify(savedVoicings);
-  const manualVoicingCount = Object.keys(voicingOverrides).length;
-  const hasSavedVoicings = Object.keys(savedVoicings).length > 0;
 
   if (!content || content.length === 0) {
     return (
@@ -381,29 +291,24 @@ export default function SongRenderer({
     onLineTypeOverride?.(index, newType);
   };
 
-  // An override only applies while the chord at that slot is the one it was
-  // picked for (each pick records `name`, see cycleVoicing).
-  const lookupVoicing = (key) => {
-    const auto = voicingMap?.get(key) ?? null;
-    const pick = voicingOverrides[key];
-    return pick && auto && pick.name === auto.name ? pick : auto;
-  };
-
-  const handleCycleVoicing = (key, name, dir) => {
-    const current = lookupVoicing(key);
-    const next = cycleVoicing(current, name, voicingOpts, dir);
-    setVoicingOverrides((prev) => ({ ...prev, [key]: next }));
-  };
-
   const voicingRow = (line, lineIndex) =>
     showVoicings ? (
       <InlineVoicingRow
         line={line}
         lineIndex={lineIndex}
-        lookup={lookupVoicing}
-        onCycle={handleCycleVoicing}
+        lookup={shapes.lookup}
+        onStep={shapes.step}
+        onOpen={onChordClick ? (slot) => onChordClick(shapes.lookup(slot)?.chord, slot) : null}
       />
     ) : null;
+
+  // Style and set for the section headed on this line (null: before any heading).
+  const sectionShapes = (lineIndex) => {
+    const section = showVoicings
+      ? shapes.voiced.find((s) => s.line === lineIndex)
+      : null;
+    return section ? <SectionShapes section={section} shapes={shapes} /> : null;
+  };
 
   // Pair adjacent chord+lyric lines into a single block
   const groups = [];
@@ -479,6 +384,7 @@ export default function SongRenderer({
         chord,
         !printMode ? onChordClick : null,
         nashMode,
+        chordIndex,
       );
       return (
         <div
@@ -512,42 +418,46 @@ export default function SongRenderer({
         onChordClick={!printMode ? onChordClick : null}
         nashMode={nashMode}
         voicingRow={voicingRow}
+        sectionShapes={sectionShapes}
         note={sectionNotes?.get(group.index) ?? null}
         leads={!printMode ? (sectionLeads?.get(group.index) ?? null) : null}
       />
     );
   };
 
+  const barButton =
+    "flex items-center gap-1 h-7 px-2.5 rounded border border-[var(--color-border)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:border-[var(--color-ink-muted)] disabled:opacity-40";
   const voicingSaveBar =
-    showVoicings && onSaveVoicings && (voicingsDirty || hasSavedVoicings) ? (
+    showVoicings && (shapes.customised || shapes.dirty || shapes.undo || shapes.canReset) ? (
       <div className='no-print flex flex-wrap items-center gap-2 mb-3 px-3 py-2 rounded border border-[var(--color-border)] bg-[var(--color-bg-warm)] text-xs'>
-        <span className='text-[var(--color-ink-soft)]'>
-          {manualVoicingCount > 0
-            ? `${manualVoicingCount} shape${manualVoicingCount === 1 ? "" : "s"} you picked`
-            : "Suggested shapes"}
-          {voicingsDirty ? (
-            <span className='text-[var(--color-accent-text)]'> · unsaved</span>
-          ) : hasSavedVoicings ? (
-            <span className='text-[var(--color-ink-muted)]'> · saved</span>
+        <span className='text-[var(--color-ink-soft)]' role='status'>
+          {shapes.customised ? "Your shapes" : "Suggested shapes"}
+          {shapes.dirty ? (
+            <span className='text-[var(--color-accent-text)]'> · not saved for the team yet</span>
+          ) : shapes.customised ? (
+            <span> · saved{shapes.shared ? "" : " on this device"}</span>
           ) : null}
+          {shapes.moved.length > 0 && ` · moved to stay close: ${shapes.moved.join(", ")}`}
         </span>
         <div className='flex items-center gap-1.5 ml-auto'>
-          <button
-            type='button'
-            onClick={saveVoicings}
-            disabled={!voicingsDirty || savingVoicings}
-            className='flex items-center gap-1 h-7 px-2.5 rounded bg-[var(--color-ink)] text-[var(--color-bg)] hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity'
-          >
-            <Save size={12} /> {savingVoicings ? "Saving…" : "Save shapes"}
-          </button>
-          {(hasSavedVoicings || manualVoicingCount > 0) && (
+          {shapes.undo && (
+            <button type='button' onClick={shapes.undo} disabled={shapes.saving} className={barButton}>
+              <Undo2 size={12} /> Undo
+            </button>
+          )}
+          {shapes.canReset && (
+            <button type='button' onClick={shapes.reset} disabled={shapes.saving} className={barButton}>
+              Reset
+            </button>
+          )}
+          {shapes.shared && (
             <button
               type='button'
-              onClick={resetVoicings}
-              disabled={savingVoicings}
-              className='h-7 px-2.5 rounded border border-[var(--color-border)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:border-[var(--color-ink-muted)] disabled:opacity-40'
+              onClick={shapes.save}
+              disabled={!shapes.dirty || shapes.saving}
+              className='flex items-center gap-1 h-7 px-2.5 rounded bg-[var(--color-ink)] text-[var(--color-bg)] hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity'
             >
-              Reset
+              <Save size={12} /> {shapes.saving ? "Saving…" : "Save shapes"}
             </button>
           )}
         </div>
@@ -558,6 +468,7 @@ export default function SongRenderer({
     return (
       <div className='chord-sheet'>
         {voicingSaveBar}
+        {sectionShapes(null)}
         {groups.map(renderGroup)}
       </div>
     );
@@ -581,6 +492,7 @@ export default function SongRenderer({
   return (
     <div className='chord-sheet'>
       {voicingSaveBar}
+      {sectionShapes(null)}
       <div className='flex gap-8'>
         <div className='flex-1 min-w-0'>{renderCol(left)}</div>
         <div className='flex-1 min-w-0'>{renderCol(right)}</div>
@@ -597,13 +509,15 @@ function RenderLine({
   onChordClick,
   nashMode = "off",
   voicingRow = null,
+  sectionShapes = null,
   note = null,
   leads = null,
 }) {
   switch (line.type) {
     case "section_header":
       return (
-        <div key={index} className='section-header'>
+        <React.Fragment key={index}>
+        <div className='section-header'>
           {normalizeSectionHeader(line.text)}
           {note && (
             <span className='section-play no-print'>
@@ -613,6 +527,8 @@ function RenderLine({
           )}
           {leads && <ChartLeads leads={leads} />}
         </div>
+        {sectionShapes?.(index)}
+        </React.Fragment>
       );
 
     case "chord_line":
@@ -679,6 +595,7 @@ function ChordLineRender({
     line,
     !printMode ? onChordClick : null,
     nashMode,
+    index,
   );
 
   return (

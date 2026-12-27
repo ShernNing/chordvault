@@ -9,6 +9,7 @@ import { EntryBody, ToneNote } from "./EgEntryView";
 import PlayStyleGuide from "./PlayStyleGuide";
 import { STYLES } from "../../lib/voicings/worship";
 import { usePlayStyle } from "../../lib/usePlayStyle";
+import { useSavedShapes } from "../../lib/useOwnShapes";
 import { Button } from "../ui";
 import { Segmented } from "../ui/Menu";
 
@@ -34,6 +35,7 @@ export default function EgStagePanel({
 
   const wanted = assignedPart || myPart;
   const [play, setPlay] = usePlayStyle();
+  const { picks, plan } = useSavedShapes(song, play.style, semitones);
   const showStyle =
     pickedId === STYLE_TAB || (!parts.length && status !== "loading");
   const part = showStyle
@@ -121,6 +123,8 @@ export default function EgStagePanel({
               semitones={semitones}
               targetKey={displayKey}
               bpm={bpm}
+              picks={picks}
+              plan={plan}
               showShapes
             />
           </>

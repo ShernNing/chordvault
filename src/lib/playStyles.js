@@ -84,6 +84,28 @@ const GUIDE = {
       outro: [['Clean', 'Let ring'], 'Back to one strum per chord. Let the last one ring.'],
     },
   },
+  open: {
+    touch: [
+      'Three fingers on three strings. Mute the rest with the side of your hand.',
+      'Hit all three together, or pick them low to high and let them ring.',
+      'Slide between shapes on the same strings, so the notes join up.',
+    ],
+    setup: (d) => [
+      ['Drive', 'Light to medium. With no 3rd in the shape it stays clear when you push it'],
+      ['Delay', `${delayText(d)}. 2 or 3 repeats, tucked under`],
+      ['Reverb', 'Medium'],
+    ],
+    sections: {
+      intro: [['Drive', 'Let ring'], 'One shape per chord, held. It leaves the big notes to the band.'],
+      verse: [['Clean', 'Let ring'], 'Pick the three notes low to high, once per chord. Or sit out until halfway.'],
+      verseLater: [['Clean', 'Delay'], 'Pick steady eighths across the shape, quietly.'],
+      prechorus: [['Drive'], 'One hit per chord, then eighths in the last bar to build.'],
+      chorus: [['Drive', 'Let ring'], 'Hit each change and let it ring wide under the vocal.'],
+      bridge: [['Drive', 'Delay'], 'Start low and quiet. Move to a higher set each time round.'],
+      instrumental: [['Drive', 'Delay'], 'Push the top note of each shape: it is the tune.'],
+      outro: [['Clean', 'Let ring'], 'Back to one soft shape per chord. Hold the last one.'],
+    },
+  },
   rhythm: {
     touch: [
       'Rest your palm by the bridge for the muted parts, and lift it to open up.',
@@ -128,9 +150,11 @@ export function sectionPlay(styleId, kind) {
 
 /**
  * Notes for a list of section labels, in order. The first verse and later
- * verses differ, so this needs the whole song, not one label.
+ * verses differ, so this needs the whole song, not one label. `styleId` may be a
+ * function of the label, for songs where a section has a style of its own.
  */
 export function playNotes(labels, styleId) {
+  const styleOf = typeof styleId === 'function' ? styleId : () => styleId
   const first = { name: null }
   return labels.map((label) => {
     let kind = sectionKind(label)
@@ -139,7 +163,7 @@ export function playNotes(labels, styleId) {
       first.name ??= name
       if (name !== first.name) kind = 'verseLater'
     }
-    return { label, kind, ...sectionPlay(styleId, kind) }
+    return { label, kind, ...sectionPlay(styleOf(label), kind) }
   })
 }
 

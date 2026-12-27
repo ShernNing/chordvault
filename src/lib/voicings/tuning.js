@@ -3,7 +3,7 @@
 // STANDARD-tuning shapes, so alt tunings apply to note read-outs, the custom
 // voicing builder, and audio — not to the generated catalog.
 
-import { STRING_OPEN_MIDI } from './notes'
+import { STRING_OPEN_MIDI } from './notes.js'
 
 const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 

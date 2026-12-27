@@ -1,26 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { buildInlineVoicings, comboKey, cycleVoicing, savedPicks, shiftStore, withPicks } from './inlineVoicings'
-import { fretKey } from './worship'
+import { comboKey, cycleVoicing, savedPicks, shiftStore, withPicks } from './inlineVoicings'
+import { fretKey, rankShapes } from './worship'
 
-const content = [
-  { type: 'chord_line', tokens: [{ text: 'G' }, { text: 'C' }] },
-  { type: 'lyric_line', text: 'hello there' },
-  { type: 'chord_line', tokens: [{ text: 'lol' }, { text: 'C' }] },
-]
 const opts = { style: 'flow', key: 'G' }
-
-describe('buildInlineVoicings', () => {
-  it('gives every chord on the chart a shape, by position', () => {
-    const map = buildInlineVoicings(content, opts)
-    expect([...map.keys()]).toEqual(['0:0', '0:1', '2:1'])
-    expect(map.get('0:0').name).toBe('G')
-    for (const v of map.values()) expect(v.frets).toHaveLength(6)
-  })
-})
 
 describe('cycleVoicing', () => {
   it('visits different shapes, wraps, and reverses', () => {
-    const start = buildInlineVoicings(content, opts).get('0:0')
+    const start = rankShapes('G', opts)[0]
     const next = cycleVoicing(start, 'G', opts, 1)
     expect(fretKey(next.frets)).not.toBe(fretKey(start.frets))
     expect(next.name).toBe('G')
@@ -31,6 +17,7 @@ describe('cycleVoicing', () => {
       v = cycleVoicing(v, 'G', opts, 1)
     }
     expect(seen.size).toBeGreaterThan(3)
+    expect([...seen]).toContain('x-x-5-7-8-x')
     expect(cycleVoicing(cycleVoicing(next, 'G', opts, 1), 'G', opts, -1)).toEqual(next)
   })
   it('leaves an unreadable chord alone', () => {
@@ -65,5 +52,7 @@ describe('saved picks', () => {
     expect(moved[comboKey('flow', 0)]).toEqual({ '0:0': pick('A') })
     expect(moved['1:0']).toEqual(old['1:2'])
     expect(Object.keys(moved)).toHaveLength(4)
+    const plan = { flow: { chorus: { area: '2,3,4@7' } } }
+    expect(shiftStore({ 'flow:2': {}, plan }, 2)).toEqual({ 'flow:0': {}, plan })
   })
 })

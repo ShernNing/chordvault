@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Search, Star, SlidersHorizontal } from 'lucide-react'
 import VoicingGrid from '../components/voicings/VoicingGrid'
+import { filterVoicings } from '../lib/voicings/filterVoicings'
 import ProgressionsLibrary from '../components/voicings/ProgressionsLibrary'
 import PracticeMode from '../components/voicings/PracticeMode'
 import VoicingEditor from '../components/voicings/VoicingEditor'
 import AudioControls from '../components/voicings/AudioControls'
-import { VOICINGS_BY_CHORD, CHORD_ROOTS_IN_G } from '../lib/voicings/catalog'
+import { CHORD_ROOTS, FAMILIES, RETIRED, VOICINGS_BY_CHORD } from '../lib/voicings/catalog'
 import { transposeChordName } from '../lib/voicings/transpose'
 import { diatonicInfo } from '../lib/voicings/diatonic'
 import { keyPrefersFlats } from '../lib/voicings/notes'
@@ -40,14 +41,14 @@ export default function ChordVoicings() {
   const [search, setSearch] = useState('')
   const [difficulty, setDifficulty] = useLocalStorage('chordvault-voicings-difficulty', 'all')
   const [favoritesOnly, setFavoritesOnly] = useState(false)
-  const [powerOnly, setPowerOnly] = useState(false)
+  const [family, setFamily] = useState('all')
 
   const [audioOptions, setAudioOptions] = useLocalStorage('chordvault-voicings-audio', DEFAULT_AUDIO_OPTIONS)
   const [showOptions, setShowOptions] = useState(false)
 
-  const [activeChord, setActiveChord] = useState(null)
+  const [picked, setPicked] = useState(null)
 
-  const { ids: favoriteIds } = useFavorites()
+  const { ids: favoriteIds, has: isFavorite } = useFavorites()
   const { list: userVoicings } = useUserVoicings()
 
   const preferFlats = keyPrefersFlats(displayKey)
@@ -59,11 +60,13 @@ export default function ChordVoicings() {
       const key = v.rootChord
       combined[key] = combined[key] ? [...combined[key], v] : [v]
     }
+    // Shapes since taken off the page stay for whoever starred them.
+    for (const v of RETIRED) if (isFavorite(v.id)) combined[v.rootChord] = [...combined[v.rootChord], v]
     return combined
-  }, [userVoicings])
+  }, [userVoicings, isFavorite])
 
   const allChordRoots = useMemo(() => {
-    const fromCatalog = CHORD_ROOTS_IN_G
+    const fromCatalog = CHORD_ROOTS
     const fromUser = userVoicings.map(v => v.rootChord)
     return [...new Set([...fromCatalog, ...fromUser])]
   }, [userVoicings])
@@ -92,9 +95,11 @@ export default function ChordVoicings() {
       })
   }, [preferFlats, displayKey, allChordRoots, allVoicingsByChord])
 
-  const visibleChords = activeChord
-    ? chordChips.filter(c => c.rootChord === activeChord)
-    : chordChips
+  // One chord at a time, starting with the key's own; a search or the favourites
+  // look through every chord.
+  const everywhere = search.trim() !== '' || favoritesOnly
+  const activeChord = picked && allVoicingsByChord[picked] ? picked : chordChips[0]?.rootChord
+  const visibleChords = everywhere ? chordChips : chordChips.filter(c => c.rootChord === activeChord)
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6 flex flex-col gap-5">
@@ -133,7 +138,7 @@ export default function ChordVoicings() {
               aria-label="Key"
               className="w-24"
               value={displayKey}
-              onChange={(e) => { setDisplayKey(e.target.value); setActiveChord(null) }}
+              onChange={(e) => { setDisplayKey(e.target.value); setPicked(null) }}
             >
               {KEY_OPTIONS.map(k => <option key={k} value={k}>Key {k}</option>)}
             </Select>
@@ -161,7 +166,6 @@ export default function ChordVoicings() {
                     options={[{ id: 'fret', label: 'Frets' }, { id: 'interval', label: 'Intervals' }, { id: 'none', label: 'Nothing' }]} />
                 </span>
                 {[
-                  ['Power chords only', powerOnly, setPowerOnly],
                   ['Highlight root', highlightRoot, setHighlightRoot],
                   ['Other names', showEnharmonic, setShowEnharmonic],
                 ].map(([label, on, set]) => (
@@ -177,21 +181,14 @@ export default function ChordVoicings() {
 
               {/* chord chips */}
               <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => setActiveChord(null)}
-                  className={`h-8 px-3 text-xs rounded-full border ${
-                    activeChord == null
-                      ? 'bg-[var(--color-accent)] text-black border-[var(--color-accent)]'
-                      : 'bg-[var(--color-bg)] text-[var(--color-ink-soft)] border-[var(--color-border)] hover:border-[var(--color-ink-muted)]'
-                  }`}
-                >All</button>
                 {chordChips.map(c => (
                   <button
                     key={c.rootChord}
-                    onClick={() => setActiveChord(c.rootChord)}
+                    onClick={() => { setPicked(c.rootChord); setSearch(''); setFavoritesOnly(false) }}
+                    aria-pressed={!everywhere && activeChord === c.rootChord}
                     title={c.roman ? `${c.label} · ${c.roman} of ${displayKey}` : c.label}
                     className={`h-8 px-3 text-xs rounded-full border inline-flex items-center gap-1 ${
-                      activeChord === c.rootChord
+                      !everywhere && activeChord === c.rootChord
                         ? 'bg-[var(--color-accent)] text-black border-[var(--color-accent)]'
                         : c.diatonic
                           ? 'bg-[var(--color-accent-soft)] text-[var(--color-ink)] border-[var(--color-accent)]'
@@ -208,36 +205,48 @@ export default function ChordVoicings() {
                 Highlighted chords belong to the key of {displayKey}.
               </p>
 
+              <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
+                <Segmented label="Kind of shape" value={family} onChange={setFamily}
+                  options={[{ id: 'all', label: 'All kinds' }, ...FAMILIES]} />
+              </div>
+
               <div className="flex flex-col gap-8">
                 {visibleChords.map(({ rootChord, label, roman }) => {
                   const voicings = allVoicingsByChord[rootChord] || []
                   if (voicings.length === 0) return null
-                  // With the Power (5) filter on, hide roots that have no shell
-                  // voicing (e.g. diminished) so the page isn't full of empties.
-                  if (powerOnly && !voicings.some(v => (v.tags || []).includes('power'))) return null
+                  // Families in order, then the player's own; skip any the filters empty.
+                  const groups = [...FAMILIES, { id: null, label: 'Yours' }]
+                    .filter(f => family === 'all' || f.id === family)
+                    .map(f => ({ ...f, items: filterVoicings(voicings.filter(v => (v.family ?? null) === f.id), { searchQuery: search, difficulty, favoritesOnly, favoriteIds }) }))
+                    .filter(f => f.items.length)
+                  if (!groups.length) return everywhere ? null : (
+                    <p key={rootChord} className="text-sm text-[var(--color-ink-muted)] py-4">No shapes for {label} with these filters.</p>
+                  )
                   return (
                     <section key={rootChord} className="flex flex-col gap-3">
                       <h2 className="text-lg font-semibold text-[var(--color-ink)] flex items-baseline gap-2">
                         {label}
                         {roman && <span className="font-sans text-xs text-[var(--color-accent-text)]">{roman} · key of {displayKey}</span>}
                       </h2>
-                      <VoicingGrid
-                        voicings={voicings}
-                        displayKey={displayKey}
-                        displayMode={displayMode}
-                        highlightRoot={highlightRoot}
-                        dotLabels={dotLabels}
-                        stageMode={isStage}
-                        showEnharmonic={showEnharmonic}
-                        audioOptions={audioOptions}
-                        searchQuery={search}
-                        difficulty={difficulty}
-                        favoritesOnly={favoritesOnly}
-                        favoriteIds={favoriteIds}
-                        powerOnly={powerOnly}
-                        absolute
-                        preferFlats={preferFlats}
-                      />
+                      {groups.map(g => (
+                        <div key={g.label} className="flex flex-col gap-2">
+                          <h3 className="text-sm font-medium text-[var(--color-ink)]">
+                            {g.label}
+                            {g.hint && <span className="font-normal text-[var(--color-ink-soft)]"> · {g.hint}</span>}
+                          </h3>
+                          <VoicingGrid
+                            voicings={g.items}
+                            displayKey={displayKey}
+                            displayMode={displayMode}
+                            highlightRoot={highlightRoot}
+                            dotLabels={dotLabels}
+                            stageMode={isStage}
+                            showEnharmonic={showEnharmonic}
+                            audioOptions={audioOptions}
+                            preferFlats={preferFlats}
+                          />
+                        </div>
+                      ))}
                     </section>
                   )
                 })}

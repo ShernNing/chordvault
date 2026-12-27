@@ -181,7 +181,7 @@ export default function VoicingCard({
       )}
 
       {/* tags */}
-      {voicing.tags?.length > 0 && (
+      {isCustom && voicing.tags?.length > 0 && (
         <div className="flex flex-wrap gap-1 justify-center">
           {voicing.tags.map((t) => (
             <span

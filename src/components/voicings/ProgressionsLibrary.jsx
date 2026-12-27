@@ -46,7 +46,9 @@ export default function ProgressionsLibrary() {
         <Select aria-label='Progression' className='w-64 max-w-full' value={prog?.id} onChange={(e) => setProgId(e.target.value)}>
           {progs.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </Select>
-        <Segmented label='Play style' options={STYLES} value={style.id} onChange={(id) => setPlay({ style: id })} />
+        <div className='max-w-full overflow-x-auto'>
+          <Segmented label='Play style' options={STYLES} value={style.id} onChange={(id) => setPlay({ style: id })} />
+        </div>
         {!style.power && <Segmented label='Register' options={REGISTER} value={register} onChange={setRegister} />}
       </div>
       <p className='text-sm text-[var(--color-ink-soft)] max-w-[70ch]'>

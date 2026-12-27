@@ -2,7 +2,7 @@
 // Uses `tonal` for chord detection. Returns sorted by likelihood (most specific first).
 
 import { Chord } from 'tonal'
-import { voicingUniquePitchClasses } from './notes'
+import { voicingUniquePitchClasses } from './notes.js'
 
 // Detect chord names from a voicing's frets.
 // Returns array of chord names (strings), e.g. ["Cmaj7", "Em/C"].

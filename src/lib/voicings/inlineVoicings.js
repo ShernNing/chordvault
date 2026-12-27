@@ -1,43 +1,28 @@
-// Voicings shown under each chord on the chart, keyed "lineIndex:tokenIndex",
-// plus the rules for keeping a player's own picks (songs.inline_voicings).
+// Stepping through shapes for a chord on the chart, plus the rules for keeping a
+// player's own picks (songs.inline_voicings).
 //
 // Pure module (no React) so it is testable without rendering. Consumed by
-// SongRenderer + InlineVoicingRow.
+// songShapes and useSongShapes.
 
-import { fretKey, noteRoles, rankShapes, soundingName, styleById, voiceContent } from './worship'
+import { fretKey, rankShapes, soundingName } from './worship.js'
 
 export const CHORD_RE = /^[A-G][b#]?/
 
-/** Map<slot, { name, frets, displayedName, colour, tones, move }> for the whole song. */
-export function buildInlineVoicings(content, { style, key } = {}) {
-  const map = new Map()
-  for (const section of voiceContent(content, { style, key })) {
-    for (const it of section.items) {
-      map.set(it.slot, { name: it.chord, frets: it.frets, displayedName: it.name, colour: it.colour, tones: it.tones, move: it.move })
-    }
-  }
-  return map
-}
-
 /**
- * Next/previous shape for one chord, best-ranked first, with the low rhythm
- * shapes at the end. Returns `current` when there is nothing else to offer.
+ * Next/previous shape for one chord: the play style's own, best first, then open
+ * fifths, then low rhythm. The order never depends on the chords around it, so
+ * stepping through visits every shape once. Returns `current` when there is
+ * nothing else to offer.
  */
 export function cycleVoicing(current, name, { style, key } = {}, dir = 1) {
   const cands = rankShapes(name, { style, key }).slice(0, 16)
-  for (const c of rankShapes(name, { style: 'rhythm' })) {
+  for (const c of [...rankShapes(name, { style: 'open', key }).slice(0, 8), ...rankShapes(name, { style: 'rhythm' })]) {
     if (!cands.some((x) => fretKey(x.frets) === fretKey(c.frets))) cands.push(c)
   }
   if (cands.length < 2) return current
   const at = cands.findIndex((c) => fretKey(c.frets) === fretKey(current?.frets))
   const next = cands[at < 0 ? 0 : (at + dir + cands.length) % cands.length]
-  return {
-    name,
-    frets: next.frets,
-    displayedName: soundingName(name, next.colour),
-    colour: next.colour ?? null,
-    tones: styleById(style).pairs ? noteRoles(name, next.frets) : '',
-  }
+  return { name, frets: next.frets, displayedName: soundingName(name, next.colour), colour: next.colour ?? null }
 }
 
 // ─── Saved picks ────────────────────────────────────────────────────────────
@@ -45,6 +30,8 @@ export function cycleVoicing(current, name, { style, key } = {}, dir = 1) {
 // number 0-7 in place of the style. Those are full chord shapes, so they show in
 // the two full-chord styles until a pick is made over them, and stay out of the
 // two-note and low styles. They are never deleted by reading or saving.
+// `plan` sits beside them: { [style]: { [section]: { style, area } } }. It names
+// strings and a place on the neck, not frets, so it is the same in every key.
 const LEGACY_COMBO = /^[0-7]:(-?\d+)$/
 
 const OLD_PICKS_IN = new Set(['ring', 'flow'])
@@ -79,6 +66,7 @@ export function withPicks(store, style, semitones, picks) {
 /** After "Save key" moves the song by n, what was "+n" is now "0". */
 export function shiftStore(store, n) {
   return Object.fromEntries(Object.entries(store || {}).map(([combo, picks]) => {
+    if (combo === 'plan') return [combo, picks]
     const [style, semitones] = combo.split(':')
     return [`${style}:${Number(semitones) - n}`, picks]
   }))
