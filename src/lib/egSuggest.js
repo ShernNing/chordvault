@@ -13,6 +13,7 @@ export const SUGGEST_PLANS = [
   { id: 'duo', label: 'Two electrics', hint: 'Ringing up high and low rhythm underneath, out of each other’s way', roles: ['ring', 'rhythm'] },
   { id: 'flow', label: 'Full chords', hint: 'The chords as written, in small shapes', roles: ['flow'] },
   { id: 'open', label: 'Open fifths', hint: 'Root, 5th and octave, no 3rd. Big and clear, and safe under any singer', roles: ['open'] },
+  { id: 'high', label: 'High fifths', hint: 'Open fifths on the top three strings. Bright, for lifting a chorus or bridge', roles: ['high'] },
   { id: 'rhythm', label: 'Low rhythm', hint: 'To sit under a part you already have', roles: ['rhythm'] },
 ]
 

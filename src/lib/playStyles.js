@@ -106,6 +106,28 @@ const GUIDE = {
       outro: [['Clean', 'Let ring'], 'Back to one soft shape per chord. Hold the last one.'],
     },
   },
+  high: {
+    touch: [
+      'Three fingers on the top three strings. Mute the rest with the side of your hand.',
+      'Let the shape ring, or pick it low to high so each note is heard.',
+      'Leave space. Up here every note is easy to hear.',
+    ],
+    setup: (d) => [
+      ['Drive', 'Light. Roll the tone back a little if it gets sharp'],
+      ['Delay', `${delayText(d)}. 3 or 4 repeats, quieter than the note you pick`],
+      ['Reverb', 'Medium to long'],
+    ],
+    sections: {
+      intro: [['Clean', 'Delay'], 'Pick the three notes low to high and let them ring over the band.'],
+      verse: [['Sit out'], 'Sit out, or pick one soft shape per chord. This is close to where the vocal sits.'],
+      verseLater: [['Clean', 'Delay'], 'One picked shape per chord, quietly.'],
+      prechorus: [['Clean', 'Delay'], 'One shape per chord, then steady eighths in the last bar to build.'],
+      chorus: [['Drive', 'Delay', 'Let ring'], 'Hit each change once and let it ring above the band.'],
+      bridge: [['Delay', 'Let ring'], 'Start with one shape per chord. Pick eighths as it builds.'],
+      instrumental: [['Lead', 'Delay'], 'Push the top note of each shape: it is the tune.'],
+      outro: [['Clean', 'Reverb'], 'One soft shape per chord. Let the last one fade.'],
+    },
+  },
   rhythm: {
     touch: [
       'Rest your palm by the bridge for the muted parts, and lift it to open up.',

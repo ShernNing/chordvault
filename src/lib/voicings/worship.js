@@ -107,12 +107,16 @@ const LOW3 = [1, 2, 3]
 
 const PAIRS = [[2, 3], [3, 4], [4, 5], [3, 5]]
 
-/** Play styles, in menu order. How to play each one is in lib/playStyles.js. */
+/**
+ * Play styles, in menu order. How to play each one is in lib/playStyles.js.
+ * `follow`: whose shapes the other chords may use to stay close to a hand-picked one.
+ */
 export const STYLES = [
   { id: 'ambient', label: 'Ambient', hint: 'Two high notes per chord, swelled in and left to ring', sets: PAIRS, pairs: true, lift: 6 },
   { id: 'ring', label: 'Ringing', hint: 'The 1 and 5 of the key keep ringing while the chords change under them', sets: [TOP3, MID3, TOP4], colour: true },
   { id: 'flow', label: 'Full chords', hint: 'Exactly the chords on the chart, with the smoothest path between them', sets: [TOP3, MID3, TOP4] },
   { id: 'open', label: 'Open fifths', hint: 'Root, 5th and octave with no 3rd: big, clear and movable, and it fits major or minor', sets: [LOW3, MID3, TOP3], open: true },
+  { id: 'high', label: 'High fifths', hint: 'Open fifths on the top three strings: bright, for lifting a chorus or bridge', sets: [TOP3], open: true, follow: 'open' },
   { id: 'rhythm', label: 'Low rhythm', hint: 'Root and fifth down low, leaving the top free for a second guitar', power: true },
 ]
 export const DEFAULT_STYLE = 'ring'
@@ -199,7 +203,8 @@ export function shapesFor(name, styleId = 'ring', key = null) {
   } else if (chord && style.pairs) {
     out = pairShapes(chord, tonic, style.sets)
   } else if (chord && style.open) {
-    out = openFifths(chord, tonic)
+    const on = style.sets.map(String)
+    out = openFifths(chord, tonic).filter((c) => on.includes(String(played(c.frets))))
   }
   // Open fifths leave out chords with an altered 5th: those get their full shape.
   if (chord && !style.power && !style.pairs && !out.length) {
@@ -212,7 +217,7 @@ export function shapesFor(name, styleId = 'ring', key = null) {
         const open = c.colour === 'add9' && !midisOf(frets).some((m) => mod12(m - c.root) === c.third)
         return { frets, colour: open ? 'sus2' : c.colour || null, root: c.root }
       })
-    const sets = style.open ? [MID3, TOP3] : style.sets
+    const sets = style.open ? style.sets.filter((s) => s !== LOW3) : style.sets
     const colours = style.colour ? colourOptions(chord, tonic) : []
     out = [chord, ...colours].flatMap((c) => from(c, sets))
     if (!out.length) out = from(chord, [LOW3])
@@ -250,9 +255,10 @@ export function shapeCost(cand, { style, zone, tonic, bass }) {
   const midis = midisOf(frets)
   const fretted = strings.map((s) => frets[s])
   // The root at the bottom is the stronger shape, so its partner needs a reason.
-  // Home most of all.
+  // Home most of all, unless there is only one set of strings to find it on.
+  const roams = style.open && style.sets.length > 1
   const home = tonic != null && mod12(midis[1]) === tonic
-  const turned = cand.inverted && mod12(midis[0]) !== bass ? (style.open && home ? 6 : 0.8) : 0
+  const turned = cand.inverted && mod12(midis[0]) !== bass ? (roams && home ? 6 : 0.8) : 0
   if (style.power) return Math.abs(voicingPosition(frets) - 4) * 0.4 + turned
 
   let cost = turned + Math.abs(midis[midis.length - 1] - zone) * 0.7
@@ -267,7 +273,7 @@ export function shapeCost(cand, { style, zone, tonic, bass }) {
   if (bass != null) cost += pcs[0] === bass ? -3 : 2
 
   // The middle strings are where open fifths sing: clear of the bass, warmer than the top.
-  if (style.open && strings[0] !== MID3[0]) cost += 9
+  if (roams && strings[0] !== MID3[0]) cost += 9
   // Past the 12th fret they get thin, and there is little neck left to move on.
   if (style.open) cost += Math.max(0, Math.max(...frets) - 12) * 1.5
 
@@ -443,7 +449,8 @@ export function voiceSection(steps, { style, key, zone, enter = null, climb = 0,
       const z = topOf(known[near].pin.frets) * pull + usual * (1 - pull)
       const stay = Math.abs(near - i) > 2 ? STAY : 0
       const was = fretKey(before[k].frets)
-      return known[i].all.map((s) => ({ ...s, cost: costOf(s, i, z) - (fretKey(s.frets) === was ? stay : 0) }))
+      const around = style.follow ? shapesFor(known[i].name, style.follow, key) : known[i].all
+      return around.map((s) => ({ ...s, cost: costOf(s, i, z) - (fretKey(s.frets) === was ? stay : 0) }))
     }), { ...feel, jump: (feel.jump ?? 1.2) + PICK_JUMP })
   }
   path.forEach((c, k) => { out[idx[k]] = c })

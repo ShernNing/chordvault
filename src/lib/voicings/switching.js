@@ -75,6 +75,7 @@ const LEADS = {
   ambient: ['ambient'],
   rhythm: ['rhythm', 'open'],
   open: ['open', 'full', 'ring'],
+  high: ['open', 'full', 'ring'],
   flow: ['full', 'open', 'wide'],
   ring: ['ring', 'full', 'open'],
 }
@@ -108,7 +109,7 @@ export function shapeOptions(chordName, { style: styleId = 'ring', key = null, p
   const fifths = openFifths(chord, tonic)
   const fifthsOn = (id, name, set) => ({
     id, kind: 'open', label: `Open fifths, ${name}`, hint: chord.need.some((n) => n > 9) ? 'No 3rd or 7th' : 'No 3rd',
-    items: list(fifths.filter((c) => strings(c.frets).join() === set.join()), styleById('open'), 6),
+    items: list(fifths.filter((c) => strings(c.frets).join() === set.join()), styleById(style.open ? style.id : 'open'), 6),
   })
   const groups = [
     fifthsOn('open', 'middle strings', DGB),
@@ -131,6 +132,6 @@ export function shapeOptions(chordName, { style: styleId = 'ring', key = null, p
     for (const c of pool) if (best.length < 3 && best.filter((b) => b.from === c.from).length < 2) best.push(c)
   }
   // The style being played comes first.
-  const rank = (g) => ((g.kind || g.id) === lead[0] ? 0 : 1)
+  const rank = (g) => (style.id === 'high' && g.id === 'open-top' ? -1 : (g.kind || g.id) === lead[0] ? 0 : 1)
   return { best, groups: groups.map((g, i) => [g, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([g]) => g) }
 }

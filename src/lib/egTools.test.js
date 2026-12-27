@@ -24,7 +24,7 @@ describe('suggestPart', () => {
   const opts = { key: 'G', bpm: 72 }
   const chords = (part, section) => part.entries.filter((e) => e.type === 'chord' && e.section === section)
 
-  it.each(['ambient', 'ring', 'flow', 'rhythm'])('%s: one playable shape per distinct chord per section, with a note', (role) => {
+  it.each(['ambient', 'ring', 'flow', 'open', 'high', 'rhythm'])('%s: one playable shape per distinct chord per section, with a note', (role) => {
     const part = suggestPart(parsed, role, opts)
     expect(chords(part, 'Verse 1')).toHaveLength(4)
     expect(chords(part, 'Chorus')).toHaveLength(3)

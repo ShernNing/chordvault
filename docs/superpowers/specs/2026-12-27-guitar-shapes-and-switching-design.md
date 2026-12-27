@@ -16,6 +16,8 @@ in a song while the chords still flow. They called this the quintessential point
   3rd (and no 7th when one is written). Written sus and add9 chords keep their colour note. On the 1 and 4 of
   the key, root-5th-9th is also allowed. Never used for diminished, augmented or altered-5th chords: those fall
   back to full shapes.
+- **High fifths** (play style `high`): open fifths on G-B-e only (`x x x 7 8 10`, `x x x 7 10 10`). Beside a
+  hand-picked shape on other strings, the chords around it may leave the top strings to stay close.
 - **Wide shapes:** triads spread over more than an octave with one string skipped (`x x 5 7 x 7`). At most 80 mm.
 - **Octaves:** `x x 5 x 8 x` and the same on A-G and G-e.
 - **Low triads:** A-D-G triads (`x 5 5 4 x x`).

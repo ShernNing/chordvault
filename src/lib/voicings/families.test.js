@@ -89,6 +89,32 @@ describe('open fifths in a loop', () => {
   })
 })
 
+describe('high fifths', () => {
+  const kind = (frets) => frets.slice(3).map((f) => f - frets[3]).join()
+  it('plays G D Em C on the top three strings', () => {
+    for (const label of ['Verse', 'Chorus', 'Bridge']) {
+      const [{ items }] = voiceSong([{ label, chords: ['G', 'D', 'Em', 'C'] }], { style: 'high', key: 'G' })
+      expect(list(items), label).toEqual(['x x x 7 8 10', 'x x x 7 10 10', 'x x x 4 5 7', 'x x x 5 8 8'])
+      expect(items.map((i) => i.name)).toEqual(['G5', 'D5', 'E5', 'C5'])
+    }
+  })
+  it.each(NAMES)('stays up there, without big jumps, through 1 5 6 4 in %s', (key) => {
+    const at = (n) => NAMES[(NAMES.indexOf(key) + n) % 12]
+    for (const label of ['Verse', 'Chorus', 'Bridge']) {
+      const [{ items }] = voiceSong([{ label, chords: [at(0), at(7), `${at(9)}m`, at(5)] }], { style: 'high', key })
+      const hands = items.map((i) => i.frets[3])
+      for (const { frets } of items) {
+        expect(frets.slice(0, 3)).toEqual([x, x, x])
+        expect(['0,1,3', '0,3,3']).toContain(kind(frets))
+      }
+      hands.forEach((h, i) => expect(Math.abs(h - hands[(i + 1) % 4]), list(items).join(' | ')).toBeLessThanOrEqual(5))
+    }
+  })
+  it('gives chords with an altered 5th their real shape, still on top', () => {
+    for (const c of ['F#dim', 'Baug', 'F#m7b5', 'Ddim7']) for (const { frets } of shapesFor(c, 'high')) expect(frets.slice(0, 3), c).toEqual([x, x, x])
+  })
+})
+
 describe('other families', () => {
   it('has the shapes a player would expect for G and Gm', () => {
     expect(of(wideTriads, 'G')).toContain('x x 5 7 x 7')

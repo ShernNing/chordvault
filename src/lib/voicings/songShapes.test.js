@@ -65,7 +65,7 @@ describe('picking a shape', () => {
 describe('flow around a pick', () => {
   it.each(NAMES)('stays connected in %s, in every style', (key) => {
     const chords = [at(key, 0), at(key, 7), `${at(key, 9)}m`, at(key, 5)]
-    for (const style of ['open', 'ring', 'flow']) for (const which of [0, 1, 2, 3]) {
+    for (const style of ['open', 'high', 'ring', 'flow']) for (const which of [0, 1, 2, 3]) {
       for (const option of shapeOptions(chords[which], { style, key }).groups.filter((g) => g.kind === 'open').flatMap((g) => g.items)) {
         const pins = [...chords, ...chords].map((c) => (c === chords[which] ? { name: c, ...option } : null))
         const [{ items }] = voiceSong([{ label: 'Chorus', chords: [...chords, ...chords], pins }], { style, key })
@@ -85,11 +85,11 @@ describe('flow around a pick', () => {
 
 describe('sets for a section', () => {
   const chords = ['G', 'D', 'Em', 'C']
-  it.each(['open', 'ring', 'flow', 'ambient', 'rhythm'])('%s offers several connected ones, each a real change', (style) => {
+  it.each(['open', 'high', 'ring', 'flow', 'ambient', 'rhythm'])('%s offers several connected ones, each a real change', (style) => {
     for (const key of NAMES) {
       const list = [at(key, 0), at(key, 7), `${at(key, 9)}m`, at(key, 5)]
       const sets = sectionSets('Chorus', list, { style, key })
-      expect(sets.length, key).toBeGreaterThanOrEqual(style === 'rhythm' ? 2 : 3)
+      expect(sets.length, key).toBeGreaterThanOrEqual({ rhythm: 2, high: 1 }[style] ?? 3)
       expect(sets.length).toBeLessThanOrEqual(6)
       expect(sets[0].area).toBeNull()
       expect(new Set(sets.map((s) => s.shapes.map(String).join('|'))).size).toBe(sets.length)
@@ -156,6 +156,17 @@ describe('options for one chord', () => {
       expect(kinds, n + q).toContain('0,1,3')
       expect(kinds, n + q).toContain('0,3,3')
     }
+  })
+  it('follows a pick off the top strings in High fifths, and comes back without it', () => {
+    const go = (pin) => voiceSong([{ label: 'Chorus', chords: ['G', 'D', 'Em', 'C'], pins: [pin, null, null, null] }], { style: 'high', key: 'G' })[0].items.map((i) => i.frets)
+    expect(stringsName(go({ name: 'G', ...G5 }))).toBe('middle strings')
+    expect(stringsName(go({ name: 'G', frets: [x, x, x, 7, 8, 10], colour: 'five' }))).toBe('top strings')
+    expect(stringsName(go(null))).toBe('top strings')
+  })
+  it('puts the top strings first when High fifths is the style', () => {
+    const { groups } = shapeOptions('G', { style: 'high', key: 'G' })
+    expect(groups[0].id).toBe('open-top')
+    expect(formatFrets(groups[0].items[0].frets)).toBe('x x x 7 8 10')
   })
   it('brings the next chord onto the top strings with it', () => {
     const { best } = shapeOptions('D', { style: 'ring', key: 'G', prev: [x, x, x, 7, 8, 10] })
