@@ -8,7 +8,7 @@ setlist opens the same screen with the recordings showing, and does not count so
 
 ## Rules
 
-- **One key.** `slotDisplay` (`src/lib/setlistKey.js`) is the only place an entry's key is
+- **One key by default.** `slotDisplay` (`src/lib/setlistKey.js`) is the only place an entry's key is
   worked out. The chart, shapes, electric part and recording all take it from there. A
   capo moves the shapes only, never the sound.
 - **The recording follows the setlist.** `useSongAudio(..., { follow: true })` ignores the
@@ -16,6 +16,12 @@ setlist opens the same screen with the recordings showing, and does not count so
   and shared with the song page.
 - **Trying a key** moves everything together for this visit. It reaches the setlist only
   through "Save to the setlist".
+- **A key for the recording alone** can be picked in the audio bar. It lasts for this visit,
+  never touches the chart or the setlist, and is dropped when the chart's key changes.
+- **Sections** are listed down the side (`SectionRail`), one per heading as drawn, so repeats
+  in a rearranged song each get their own. Jumps are instant.
+- **The electric panel's width** (tablet and up) is dragged with `PanelResizer` and kept on
+  this device. The chart always keeps 320px.
 - **One player for the whole set**, so the next song can start without a new tap on an iPad.
   Changing song while one plays carries on; so does the end of a song if that is turned on.
 - **Notes** is the play style shared with the song page. Sections can be restyled here,

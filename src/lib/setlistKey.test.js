@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { pitchClassIndex } from './voicings/transpose'
-import { followMove, slotDisplay, slotKeys, triedKey } from './setlistKey'
+import { followMove, ownKey, recordingKeys, slotDisplay, slotKeys, triedKey } from './setlistKey'
 
 const KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 const slot = (over = {}) => ({ song: { original_key: 'G' }, chosen_key: 'A', capo: 0, ...over })
@@ -52,5 +52,21 @@ describe('trying another key', () => {
     expect(triedKey(slot(), 'B')).toBe('B')
     expect(triedKey(slot(), 'A')).toBeNull()
     expect(triedKey(slot({ chosen_key: 'Gb' }), 'F#')).toBeNull()
+  })
+})
+
+describe('a key for the recording alone', () => {
+  it('offers twelve different keys, the starting one among them', () => {
+    for (const base of [...KEYS, 'Em', 'F#m', 'Bbm']) {
+      const keys = recordingKeys(base)
+      expect(keys).toContain(base)
+      expect(new Set(keys.map((k) => pitchClassIndex(k.replace(/m$/, '')))).size, base).toBe(12)
+    }
+    expect(recordingKeys(null)).toEqual([])
+  })
+  it('goes back to following when its starting key is picked', () => {
+    expect(ownKey('A', 'B')).toBe('B')
+    expect(ownKey('A', 'A')).toBeNull()
+    expect(ownKey('Db', 'C#')).toBeNull()
   })
 })

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, Pause, Play, Upload } from "lucide-react";
 import { useLocalStorage, useOnlineStatus } from "../../lib/hooks";
 import { cleanUrl, clockText } from "../../lib/practice";
+import { recordingKeys } from "../../lib/setlistKey";
 import { keyChoices } from "../../lib/shift";
 import { youTubeId } from "../../lib/youtube";
 import { useHelperEnabled } from "../../lib/youtubeHelper";
@@ -11,12 +12,14 @@ import RecordingPlayer, { OriginalKey } from "../song/RecordingPlayer";
 import YouTubePractice from "../song/YouTubePractice";
 
 /**
- * The recording of the song on stage, always in the setlist's key. `audio` comes
- * from useSongAudio in SetlistPerformer, which keeps one player for the whole set.
+ * The recording of the song on stage, in the setlist's key unless another is picked
+ * for it here: `ownKey`, changed with `onOwnKey(key, base)`, where picking `base`
+ * (the chart's key) goes back to following the chart. `audio` comes from
+ * useSongAudio in SetlistPerformer, which keeps one player for the whole set.
  * Give this a `key` per setlist entry.
  */
-export default function SetAudioBar({ song, songKey, audio, playOn, onPlayOnChange }) {
-  const { track, checked, unheard, tune, setTune, player, move } = audio;
+export default function SetAudioBar({ song, chartKey, ownKey, onOwnKey, audio, playOn, onPlayOnChange }) {
+  const { track, checked, unheard, tune, setTune, player } = audio;
   const [more, setMore] = useState(false);
   const [video, setVideo] = useState(false);
   const [loops, setLoops] = useLocalStorage(`cv-loops-${song.id}`, []);
@@ -29,13 +32,23 @@ export default function SetAudioBar({ song, songKey, audio, playOn, onPlayOnChan
   const { setSpeed } = player;
   useEffect(() => setSpeed(1), [setSpeed]);
 
+  // What it is heard in: the chart's key unless another was picked just for it.
+  const base = chartKey || tune.key;
+  const songKey = ownKey || chartKey;
+  const keys = recordingKeys(base);
+  const heard = ownKey || base;
+  const canChange = !!tune.key && !player.tooLong && !audio.stuck;
+  const stepKey = (by) => onOwnKey(keys[(keys.indexOf(heard) + by + 12) % 12], base);
+
   let status = "";
   if (player.shifting) status = songKey ? `Changing to ${songKey}…` : "Changing key…";
   else if (player.tooLong) status = "Too long to change key";
-  else if (!songKey) status = "This song has no key set, so the recording is as it was made";
   else if (!tune.key) status = unheard ? "Choose the recording's key under More" : "Listening for its key…";
   else if (audio.stuck) status = `In ${tune.key}, as recorded`;
-  else status = move ? `In ${songKey}, recorded in ${tune.key}` : `In ${songKey}, as recorded`;
+  else {
+    const chart = !chartKey ? "The chart has no key set." : ownKey ? `The chart is in ${chartKey}.` : "Same key as the chart.";
+    status = `${chart} Recorded in ${tune.key}.`;
+  }
 
   if (!checked) {
     return <Bar><p className='text-sm text-[var(--color-ink-soft)]'>Looking for the audio…</p></Bar>;
@@ -76,30 +89,62 @@ export default function SetAudioBar({ song, songKey, audio, playOn, onPlayOnChan
     );
   }
 
-  const keys = keyChoices(/m$/.test(songKey || tune.key || "")).map((key) => ({ key, label: key }));
+  const originals = keyChoices(/m$/.test(songKey || tune.key || "")).map((key) => ({ key, label: key }));
   const moreButton = (
     <Button variant='ghost' size='sm' hitArea aria-expanded={more} onClick={() => setMore((m) => !m)}>
       {more ? "Less" : "More"} {more ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
     </Button>
   );
-  const statusText = (
-    <span role='status' className='text-xs text-[var(--color-ink-soft)]'>
-      {status}
-    </span>
+  const keyControl = (
+    <>
+      <div className='flex items-center gap-1 shrink-0' role='group' aria-label='Recording key'>
+        <Button variant='secondary' size='icon-sm' hitArea aria-label='Recording key down' disabled={!canChange} onClick={() => stepKey(-1)}>
+          −
+        </Button>
+        <select
+          aria-label='Recording key'
+          value={canChange ? heard : ""}
+          disabled={!canChange}
+          onChange={(e) => {
+            onOwnKey(e.target.value, base);
+            e.target.blur(); // or a page pedal would change it
+          }}
+          className='h-8 px-1.5 text-sm font-semibold rounded border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-ink)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+        >
+          {!canChange && <option value=''>Key</option>}
+          {keys.map((key) => (
+            <option key={key} value={key}>
+              {key}
+            </option>
+          ))}
+        </select>
+        <Button variant='secondary' size='icon-sm' hitArea aria-label='Recording key up' disabled={!canChange} onClick={() => stepKey(1)}>
+          +
+        </Button>
+      </div>
+      <span role='status' className='min-w-0 text-xs text-[var(--color-ink-soft)]'>
+        {status}
+      </span>
+      {ownKey && chartKey && (
+        <Button variant='secondary' size='sm' hitArea className='shrink-0' onClick={() => onOwnKey(chartKey, base)}>
+          Match chart
+        </Button>
+      )}
+    </>
   );
 
   if (more) {
     return (
       <Bar>
-        <div className='flex items-center justify-between gap-3'>
-          {statusText}
+        <div className='flex items-start gap-3'>
+          <div className='flex flex-1 min-w-0 items-center gap-2'>{keyControl}</div>
           {moreButton}
         </div>
         <RecordingPlayer player={player} loops={loops} onLoopsChange={setLoops}>
           <OriginalKey
             player={player}
             value={tune.key}
-            choices={keys}
+            choices={originals}
             unheard={unheard}
             onCorrect={(key) => setTune((t) => ({ ...t, key }))}
             onRefresh={audio.startOver}
@@ -120,7 +165,7 @@ export default function SetAudioBar({ song, songKey, audio, playOn, onPlayOnChan
 
   return (
     <Bar>
-      <div className='flex items-center gap-3'>
+      <div className='flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2'>
         <Button
           variant='primary'
           size='icon'
@@ -130,25 +175,24 @@ export default function SetAudioBar({ song, songKey, audio, playOn, onPlayOnChan
         >
           {player.playing ? <Pause size={15} /> : <Play size={15} />}
         </Button>
-        <div className='flex-1 min-w-0'>
-          <input
-            type='range'
-            min={0}
-            max={player.length || 0}
-            step={0.1}
-            value={Math.min(player.time, player.length || 0)}
-            onChange={(e) => player.seek(Number(e.target.value))}
-            className='block w-full accent-[var(--color-accent)]'
-            aria-label='Position'
-            aria-valuetext={clockText(player.time)}
-          />
-          <div className='flex items-baseline justify-between gap-3'>
-            {statusText}
-            <span className='font-mono text-xs text-[var(--color-ink-soft)] tabular-nums shrink-0'>
-              {clockText(player.time)} / {clockText(player.length)}
-            </span>
-          </div>
+        {/* A row of its own on phones, beside the play button elsewhere. */}
+        <div className='order-last sm:order-none basis-full sm:basis-auto sm:max-w-[50%] flex items-center gap-2'>
+          {keyControl}
         </div>
+        <input
+          type='range'
+          min={0}
+          max={player.length || 0}
+          step={0.1}
+          value={Math.min(player.time, player.length || 0)}
+          onChange={(e) => player.seek(Number(e.target.value))}
+          className='flex-1 min-w-0 accent-[var(--color-accent)]'
+          aria-label='Position'
+          aria-valuetext={clockText(player.time)}
+        />
+        <span className='font-mono text-xs text-[var(--color-ink-soft)] tabular-nums shrink-0'>
+          {clockText(player.time)} / {clockText(player.length)}
+        </span>
         {moreButton}
       </div>
     </Bar>

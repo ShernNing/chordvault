@@ -215,7 +215,9 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Perform mode: full-screen, auto-scroll, metronome in 4/4, 3/4 or 6/8, and a page-turner pedal that scrolls the chart, then changes song at the end
 - Practice mode: the same screen with each song's saved recording, always moved to
   the setlist's key. Next carries on playing. Try another key and save it to the
-  setlist, or pick a play style to show in the chart
+  setlist, give the recording a key of its own, or pick a play style to show in the chart
+- In Practice and Perform, a list of the song's sections down the side jumps to any of
+  them, and the electric part beside the chart can be dragged wider
 - Electric parts beside the chart in Perform, players assigned to parts, and a
   PDF of one part for the whole set
 - Export to PDF: songs are packed onto A4 pages (half-width columns where they

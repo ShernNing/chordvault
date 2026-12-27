@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { getCapoDisplay } from "../../lib/transposition";
-import { slotDisplay, slotKeys, triedKey } from "../../lib/setlistKey";
+import { ownKey, slotDisplay, slotKeys, triedKey } from "../../lib/setlistKey";
 import { supabaseSongOps } from "../../lib/supabaseOps";
 import { tapsToBpm } from "../../lib/metronome";
 import { useMetronome } from "../../lib/useMetronome";
@@ -44,6 +44,8 @@ import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
 import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm, useSongMeter } from "../../lib/egHooks";
 import { Button, Tooltip } from "../ui";
+import PanelResizer, { PANEL_WIDTH } from "./PanelResizer";
+import SectionRail from "./SectionRail";
 import SetAudioBar from "./SetAudioBar";
 
 const SELECT =
@@ -81,7 +83,14 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   const [savingKey, setSavingKey] = useState(false);
   const { displayKey, capo, semitones, shapeSemitones, shapeKey } = slotDisplay(slot, tried[slot?.id]);
   const keys = slotKeys(slot, displayKey);
-  const tryKey = (key) => setTried((all) => ({ ...all, [slot.id]: triedKey(slot, key) }));
+  // A key for the recording alone. Without one it is heard in the key on the chart,
+  // which it goes back to whenever that changes.
+  const [heardIn, setHeardIn] = useState({});
+  const audioKey = heardIn[slot?.id] || null;
+  const tryKey = (key) => {
+    setTried((all) => ({ ...all, [slot.id]: triedKey(slot, key) }));
+    setHeardIn((all) => ({ ...all, [slot.id]: null }));
+  };
   const stepKey = (by) => tryKey(keys[(keys.indexOf(displayKey) + by + 12) % 12]);
   const saveKey = async () => {
     setSavingKey(true);
@@ -94,6 +103,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   // the venue's wifi. An assigned player starts on their own part.
   const { userId, canEditSong } = useAuth();
   const [egOpen, setEgOpen] = useLocalStorage("cv-eg-stage", false);
+  const [egWidth, setEgWidth] = useLocalStorage("cv-eg-width", PANEL_WIDTH);
   const setSongs = useMemo(() => (slots || []).map((s) => s.song), [slots]);
   useSetlistEgParts(setSongs);
   const { players } = useSetlistPlayers(setlist?.id);
@@ -174,7 +184,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   // Recordings. Changing song while one plays carries on with the next one's.
   const [audioOpen, setAudioOpen] = useState(practice);
   const [playOn, setPlayOn] = useLocalStorage("cv-set-play-on", false);
-  const audio = useSongAudio(audioOpen ? song?.id : null, displayKey, {
+  const audio = useSongAudio(audioOpen ? song?.id : null, audioKey || displayKey, {
     visit: slot?.id,
     follow: true,
     onEnded: () => {
@@ -508,7 +518,15 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
 
       {/* ── Scrollable chart ────────────────────────────────────── */}
       <div className='flex-1 min-h-0 flex flex-col md:flex-row'>
-      <div ref={scrollRef} onWheel={pager.reset} onTouchMove={pager.reset} className='flex-1 min-h-0 overflow-y-auto px-5 py-6 safe-x'>
+      <div className='flex-1 min-h-0 min-w-0 flex'>
+      <SectionRail
+        key={slot.id}
+        content={song.parsed_content}
+        scrollRef={scrollRef}
+        chartRef={chartRef}
+        onJump={pager.reset}
+      />
+      <div ref={scrollRef} onWheel={pager.reset} onTouchMove={pager.reset} className='flex-1 min-w-0 overflow-y-auto px-3 sm:px-5 py-6 safe-x'>
         <div className='max-w-3xl mx-auto'>
           <div ref={chartRef}>
           <SongRenderer
@@ -528,8 +546,15 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
           <div className='h-[40vh]' />
         </div>
       </div>
+      </div>
       {egOpen && (
-        <aside className='h-[42%] md:h-auto md:w-[380px] shrink-0 border-t md:border-t-0 md:border-l border-[var(--color-border)]'>
+        <PanelResizer width={egWidth} onChange={setEgWidth} label='Width of the electric guitar panel' />
+      )}
+      {egOpen && (
+        <aside
+          className='h-[42%] md:h-auto md:w-[var(--panel-w)] md:max-w-[calc(100%-20rem)] shrink-0 border-t md:border-t-0 border-[var(--color-border)]'
+          style={{ "--panel-w": `${egWidth}px` }}
+        >
           <EgStagePanel
             key={slot.id}
             song={song}
@@ -546,7 +571,9 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
         <SetAudioBar
           key={slot.id}
           song={song}
-          songKey={displayKey}
+          chartKey={displayKey}
+          ownKey={audioKey}
+          onOwnKey={(key, base) => setHeardIn((all) => ({ ...all, [slot.id]: ownKey(base, key) }))}
           audio={audio}
           playOn={playOn}
           onPlayOnChange={setPlayOn}

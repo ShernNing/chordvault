@@ -32,6 +32,13 @@ export function slotKeys(slot, displayKey) {
 /** What to remember when `key` is picked: nothing when that is the setlist's key anyway. */
 export const triedKey = (slot, key) => (sameKey(key, slotDisplay(slot).displayKey) ? null : key)
 
+/** The twelve keys a recording can be heard in, around the one it starts from. */
+export const recordingKeys = (base) =>
+  base ? Array.from({ length: 12 }, (_, n) => transposeKey(base, n - 5)) : []
+
+/** What to remember when a key is picked for the recording alone: nothing when it is `base`. */
+export const ownKey = (base, key) => (sameKey(key, base) ? null : key)
+
 /** Semitones to move a recording so that it sounds in the setlist's key. */
 export const followMove = (recordingKey, displayKey) =>
   recordingKey && displayKey ? keyMove(recordingKey, displayKey) : 0
