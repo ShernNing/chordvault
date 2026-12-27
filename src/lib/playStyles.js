@@ -17,6 +17,28 @@ import { DEFAULT_METER } from './meter'
 const delayText = (d) => `${d.name}${d.ms ? `, ${d.ms} ms` : ''}`
 
 const GUIDE = {
+  best: {
+    touch: [
+      'Keep your fingers down on the notes that do not change. The shapes are chosen to share them.',
+      'Let each shape ring right up to the next one.',
+      'Verse shapes are small and chorus shapes are wide, so let your picking hand follow.',
+    ],
+    setup: (d) => [
+      ['Delay', `${delayText(d)}. 3 repeats, quieter than the note you pick`],
+      ['Reverb', 'Medium'],
+      ['Drive', 'Barely on for verses, a step up for choruses'],
+    ],
+    sections: {
+      intro: [['Clean', 'Delay'], 'Pick each shape low to high and let it ring into the next.'],
+      verse: [['Clean', 'Reverb'], 'One soft strum per chord, or sit out until halfway. The vocal leads here.'],
+      verseLater: [['Clean', 'Delay'], 'Light picking, a little more movement than the first verse.'],
+      prechorus: [['Clean', 'Delay'], 'One strum per chord, then steady eighths in the last bar to build.'],
+      chorus: [['Drive', 'Delay', 'Let ring'], 'The shapes open up. Hit each change and let the held notes carry over.'],
+      bridge: [['Delay', 'Let ring'], 'Start with one shape per chord, then pick eighths as it builds.'],
+      instrumental: [['Lead', 'Delay'], 'Pick through the shapes and bring out the top note.'],
+      outro: [['Clean', 'Reverb'], 'Back to one soft shape per chord. Let the last one ring.'],
+    },
+  },
   ambient: {
     touch: [
       'Volume off, pick both notes, then roll up over one or two beats.',

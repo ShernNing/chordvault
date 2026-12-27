@@ -8,6 +8,7 @@ import { sectionName } from './egParts'
 
 /** The parts on offer. `roles` are play styles, each made into its own part. */
 export const SUGGEST_PLANS = [
+  { id: 'best', label: 'Best mix', hint: 'Close shapes for verses, wider ones for choruses, joined up as smoothly as possible. Start here if unsure', roles: ['best'] },
   { id: 'ambient', label: 'Ambient', hint: 'Two high notes per chord, for swells and pads', roles: ['ambient'] },
   { id: 'ring', label: 'Ringing', hint: 'Picked, chiming shapes and a line to play. Good if you are the only electric', roles: ['ring'] },
   { id: 'duo', label: 'Two electrics', hint: 'Ringing up high and low rhythm underneath, out of each other’s way', roles: ['ring', 'rhythm'] },
@@ -64,7 +65,7 @@ export function suggestPart(parsedContent, style, { key = null, bpm = null, mete
     }
 
     // With no intro or instrumental written out, the chorus carries the line.
-    const wantsLine = own === 'ring' && (LINE_SECTIONS.has(kind) || (!hasLineSection && kind === 'chorus'))
+    const wantsLine = (own === 'ring' || own === 'best') && (LINE_SECTIONS.has(kind) || (!hasLineSection && kind === 'chorus'))
     if (wantsLine) {
       const run = []
       for (const it of items) {

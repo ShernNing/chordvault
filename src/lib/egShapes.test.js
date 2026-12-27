@@ -38,7 +38,7 @@ describe('electric part shapes', () => {
     expect(formatFrets(two[3].frets)).toBe('x x 10 9 8 x')
   })
   it("rewrites the app's own notes and never a player's", () => {
-    for (const style of ['ambient', 'ring', 'open', 'high', 'rhythm']) for (const e of part(style)) expect(isAutoLabel(e.label), e.label).toBe(true)
+    for (const style of ['best', 'ambient', 'ring', 'open', 'high', 'rhythm']) for (const e of part(style)) expect(isAutoLabel(e.label), e.label).toBe(true)
     expect(isAutoLabel('Hold this one until the drums come in')).toBe(false)
     const mine = part().map((e) => ({ ...e, label: 'Swell in' }))
     for (const e of changeShape(mine, mine[0].id, G5, { ...opts, fit: true })) expect(e.label).toBe('Swell in')

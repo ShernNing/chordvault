@@ -84,7 +84,7 @@ const STEPS = [
   {
     icon: Guitar,
     title: "Play style",
-    body: "Open a song and press Play style. Pick one, such as Ambient, Ringing, Open fifths or High fifths, to get matching shapes, plus notes on how to play each section, in the chart or beside it.",
+    body: "Open a song and press Play style. Start with Best mix, or pick a sound such as Ambient, Ringing or Open fifths, to get matching shapes, plus notes on how to play each section, in the chart or beside it.",
   },
   {
     icon: Guitar,

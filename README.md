@@ -108,8 +108,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs all three on every push to
   lyrics already in the library (`src/lib/findSong.js`): no key, no cost. It
   can't name a song the library doesn't have. Firefox has no voice typing, so
   the words are typed there.
-- Play styles (Ambient, Ringing, Full chords, Open fifths, High fifths, Low
-  rhythm): shapes come from
+- Play styles (Best mix, Ambient, Ringing, Full chords, Open fifths, High
+  fifths, Low rhythm): shapes come from
   `src/lib/voicings/worship.js`, how to play them from `src/lib/playStyles.js`.
   The chart, the side guide, the stage view and suggested EG parts all read
   those two files, so change a style there and it changes everywhere.

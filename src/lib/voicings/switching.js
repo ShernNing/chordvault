@@ -72,6 +72,7 @@ const unique = (list) => {
 // What may lead for each play style. A two-note shape always looks like less
 // work than a chord, so it is only compared with its own kind.
 const LEADS = {
+  best: ['ring', 'open', 'full'],
   ambient: ['ambient'],
   rhythm: ['rhythm', 'open'],
   open: ['open', 'full', 'ring'],

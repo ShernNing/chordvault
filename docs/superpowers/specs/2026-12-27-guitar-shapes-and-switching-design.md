@@ -18,6 +18,10 @@ in a song while the chords still flow. They called this the quintessential point
   back to full shapes.
 - **High fifths** (play style `high`): open fifths on G-B-e only (`x x x 7 8 10`, `x x x 7 10 10`). Beside a
   hand-picked shape on other strings, the chords around it may leave the top strings to stay close.
+- **Best mix** (play style `best`): Ringing, full and open fifth shapes on the top and middle strings, scored
+  together. Verses lean to close shapes, choruses to wide ones on the middle strings, bridges may go up. A set
+  is scored round the whole loop, so the way back to the first chord counts. Every shape holds its chord's root,
+  and two chords in a row never share a shape. Stretch and finger count add cost.
 - **Wide shapes:** triads spread over more than an octave with one string skipped (`x x 5 7 x 7`). At most 80 mm.
 - **Octaves:** `x x 5 x 8 x` and the same on A-G and G-e.
 - **Low triads:** A-D-G triads (`x 5 5 4 x x`).

@@ -65,7 +65,7 @@ describe('picking a shape', () => {
 describe('flow around a pick', () => {
   it.each(NAMES)('stays connected in %s, in every style', (key) => {
     const chords = [at(key, 0), at(key, 7), `${at(key, 9)}m`, at(key, 5)]
-    for (const style of ['open', 'high', 'ring', 'flow']) for (const which of [0, 1, 2, 3]) {
+    for (const style of ['best', 'open', 'high', 'ring', 'flow']) for (const which of [0, 1, 2, 3]) {
       for (const option of shapeOptions(chords[which], { style, key }).groups.filter((g) => g.kind === 'open').flatMap((g) => g.items)) {
         const pins = [...chords, ...chords].map((c) => (c === chords[which] ? { name: c, ...option } : null))
         const [{ items }] = voiceSong([{ label: 'Chorus', chords: [...chords, ...chords], pins }], { style, key })
@@ -85,7 +85,7 @@ describe('flow around a pick', () => {
 
 describe('sets for a section', () => {
   const chords = ['G', 'D', 'Em', 'C']
-  it.each(['open', 'high', 'ring', 'flow', 'ambient', 'rhythm'])('%s offers several connected ones, each a real change', (style) => {
+  it.each(['best', 'open', 'high', 'ring', 'flow', 'ambient', 'rhythm'])('%s offers several connected ones, each a real change', (style) => {
     for (const key of NAMES) {
       const list = [at(key, 0), at(key, 7), `${at(key, 9)}m`, at(key, 5)]
       const sets = sectionSets('Chorus', list, { style, key })

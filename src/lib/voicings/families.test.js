@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { beforeAll, describe, it, expect } from 'vitest'
 import { chordTones, colourText, rankShapes, shapesFor, soundingName, voiceSong } from './worship'
 import { lowFifths, lowTriads, octaves, openFifths, wideTriads } from './families'
 import { STRING_OPEN_MIDI, formatFrets } from './notes'
@@ -112,6 +112,65 @@ describe('high fifths', () => {
   })
   it('gives chords with an altered 5th their real shape, still on top', () => {
     for (const c of ['F#dim', 'Baug', 'F#m7b5', 'Ddim7']) for (const { frets } of shapesFor(c, 'high')) expect(frets.slice(0, 3), c).toEqual([x, x, x])
+  })
+})
+
+describe('best mix', () => {
+  const LOOPS = [
+    [[0, ''], [7, ''], [9, 'm'], [5, '']], [[9, 'm'], [5, ''], [0, ''], [7, '']], [[5, ''], [0, ''], [7, ''], [9, 'm']],
+    [[0, ''], [9, 'm'], [5, ''], [7, '']], [[2, 'm'], [5, ''], [0, ''], [7, '']],
+    [[0, ''], [7, ''], [9, 'm'], [4, 'm'], [5, ''], [0, ''], [5, ''], [7, '']],
+  ]
+  const chordsIn = (key, loop) => loop.map(([n, q]) => NAMES[(NAMES.indexOf(key) + n) % 12] + q)
+  const play = (style, key, label, chords) => voiceSong([{ label, chords }], { style, key })[0].items
+  const hand = (f) => Math.min(...f.filter((v) => v != null))
+  // Frets the hand moves each time round, the way back included.
+  const travel = (items) => items.reduce((sum, it, i) => sum + Math.abs(hand(it.frets) - hand(items[(i + 1) % items.length].frets)), 0)
+  const each = (run) => { for (const key of NAMES) for (const loop of LOOPS) for (const label of ['Verse', 'Chorus', 'Bridge']) run(key, chordsIn(key, loop), label) }
+
+  const total = (style) => {
+    let sum = 0
+    each((key, chords, label) => { sum += travel(play(style, key, label, chords)) })
+    return sum
+  }
+  let best
+  beforeAll(() => { best = total('best') }, 20000)
+  it.each(['flow', 'open', 'high', 'rhythm', 'ambient'])('moves the hand less than %s', (style) => {
+    expect(best).toBeLessThan(total(style))
+  }, 20000)
+  // Ringing leaves roots out to stay still, so Best mix may move a touch more.
+  it('moves about as little as ringing', () => expect(best).toBeLessThan(total('ring') * 1.1), 20000)
+  it('is always playable, on one set of strings, with every root there and every change heard', () => {
+    each((key, chords, label) => {
+      const items = play('best', key, label, chords)
+      const text = `${key} ${label} ${list(items).join(' | ')}`
+      expect(new Set(items.map((i) => i.frets.map((f) => f != null).join())).size, text).toBe(1)
+      items.forEach((it, i) => {
+        const next = items[(i + 1) % items.length].frets
+        expect(isPlayable(it.frets), text).toBe(true)
+        expect(pcs(it.frets, chordTones(it.chord).root), text).toContain(0)
+        expect(it.frets, text).not.toEqual(next)
+        expect(Math.abs(hand(it.frets) - hand(next)), text).toBeLessThanOrEqual(4)
+      })
+    })
+  })
+  it('really mixes: a close verse, then a wide chorus around a note that keeps ringing', () => {
+    const chords = ['D', 'A', 'Bm', 'G']
+    expect(list(play('best', 'D', 'Verse', chords))).toEqual(['x x 7 7 7 x', 'x x 7 7 5 x', 'x x 9 7 7 x', 'x x 7 7 8 x'])
+    const chorus = play('best', 'D', 'Chorus', chords)
+    expect(list(chorus)).toEqual(['x x 7 7 10 x', 'x x 7 9 10 x', 'x x 9 7 10 x', 'x x 7 7 8 x'])
+    expect(chorus.map((i) => i.name)).toEqual(['D5', 'A5', 'Bm7', 'Gsus2'])
+  })
+  it('plays a repeated line the same way each time', () => {
+    const loop = ['G', 'D', 'Em', 'C']
+    for (const label of ['Verse', 'Chorus']) {
+      const once = list(play('best', 'G', label, loop))
+      expect(list(play('best', 'G', label, [...loop, ...loop, ...loop]))).toEqual([...once, ...once, ...once])
+    }
+  })
+  it('copes with slash, altered and unreadable chords, and no key', () => {
+    const items = voiceSong([{ label: 'Chorus', chords: ['G/B', 'F#dim', 'Baug', 'E7', '???', 'Gmaj9'] }], { style: 'best' })[0].items
+    expect(items.map((i) => !!i.frets)).toEqual([true, true, true, true, false, true])
   })
 })
 

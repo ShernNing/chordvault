@@ -16,7 +16,7 @@
 import { STRING_OPEN_MIDI, voicingPosition } from './notes.js'
 import { pitchClassIndex } from './transpose.js'
 import { lowFifths, openFifths } from './families.js'
-import { reachMm, MAX_REACH_MM } from './playability.js'
+import { fingersNeeded, reachMm, MAX_REACH_MM } from './playability.js'
 
 const mod12 = (n) => ((n % 12) + 12) % 12
 const played = (frets) => frets.flatMap((f, i) => (f == null ? [] : [i]))
@@ -109,9 +109,11 @@ const PAIRS = [[2, 3], [3, 4], [4, 5], [3, 5]]
 
 /**
  * Play styles, in menu order. How to play each one is in lib/playStyles.js.
+ * `mix`: takes the shapes of these styles and scores them together.
  * `follow`: whose shapes the other chords may use to stay close to a hand-picked one.
  */
 export const STYLES = [
+  { id: 'best', label: 'Best mix', hint: 'Mixes triads, ringing colours and open fifths, whichever sound and join up best in each section', sets: [TOP3, MID3], colour: true, mix: ['ring', 'open'] },
   { id: 'ambient', label: 'Ambient', hint: 'Two high notes per chord, swelled in and left to ring', sets: PAIRS, pairs: true, lift: 6 },
   { id: 'ring', label: 'Ringing', hint: 'The 1 and 5 of the key keep ringing while the chords change under them', sets: [TOP3, MID3, TOP4], colour: true },
   { id: 'flow', label: 'Full chords', hint: 'Exactly the chords on the chart, with the smoothest path between them', sets: [TOP3, MID3, TOP4] },
@@ -198,7 +200,10 @@ export function shapesFor(name, styleId = 'ring', key = null) {
   if (cache.has(id)) return cache.get(id)
   const chord = chordTones(name)
   let out = []
-  if (chord && style.power) {
+  if (style.mix) {
+    out = style.mix.flatMap((id) => shapesFor(name, id, key)).filter((c) => style.sets.some((s) => String(s) === String(played(c.frets))))
+    if (!out.length) out = shapesFor(name, 'flow', key)
+  } else if (chord && style.power) {
     out = lowFifths(chord)
   } else if (chord && style.pairs) {
     out = pairShapes(chord, tonic, style.sets)
@@ -207,7 +212,7 @@ export function shapesFor(name, styleId = 'ring', key = null) {
     out = openFifths(chord, tonic).filter((c) => on.includes(String(played(c.frets))))
   }
   // Open fifths leave out chords with an altered 5th: those get their full shape.
-  if (chord && !style.power && !style.pairs && !out.length) {
+  if (chord && !style.power && !style.pairs && !style.mix && !out.length) {
     // Three strings can't hold more than three notes; four strings suit 7ths.
     const from = (c, sets) => sets
       .filter((s) => c.need.length <= s.length && (s.length === 3 || c.need.length > 1))
@@ -248,8 +253,10 @@ const ZONE = { intro: 71, verse: 66, prechorus: 69, chorus: 72, bridge: 74, inst
 // Ambient sits above the band, but past about the 13th fret two notes get thin.
 const zoneFor = (style, zone) => (style.lift ? Math.min(zone + style.lift, 77) : zone)
 
+const FULL_BAND = new Set(['chorus', 'bridge', 'instrumental'])
+
 // ─── Scoring ────────────────────────────────────────────────────────────────
-export function shapeCost(cand, { style, zone, tonic, bass }) {
+export function shapeCost(cand, { style, zone, tonic, bass, kind }) {
   const { frets } = cand
   const strings = played(frets)
   const midis = midisOf(frets)
@@ -293,12 +300,26 @@ export function shapeCost(cand, { style, zone, tonic, bass }) {
     // Home should sound like home: keep the 3rd on the 1 chord.
     if (cand.colour === 'sus2' && cand.root === tonic) cost += 3
   }
+  if (style.mix) {
+    // No 3rd: strong and clear with the band in, a little bare without it.
+    const big = FULL_BAND.has(kind)
+    if (cand.colour === 'five') cost += big ? -3.5 : 1.5
+    // A chorus wants width; under a verse vocal, close shapes stay out of the way.
+    if (big) cost -= Math.min(12, midis[midis.length - 1] - midis[0]) * 0.6
+    // The middle strings have the body for a chorus. A bridge can go up and over.
+    if (kind === 'chorus' && strings[0] !== MID3[0]) cost += 3
+    // Without its root a shape could be another chord, and two chords in a row may look the same.
+    if (cand.root != null && !pcs.includes(cand.root)) cost += 20
+    cost += Math.max(0, Math.max(...frets) - 12) * 1.5
+    // Comfort: a stretch, or a finger for every note, costs something all night.
+    cost += Math.max(0, reachMm(frets) - 60) * 0.05 + (fingersNeeded(frets) - 1) * 0.4
+  }
   return cost
 }
 
 /** How much work, and how much of a jolt, it is to go from one shape to another. */
-export function moveCost(a, b, { climb = 0, jump = 1.2, leap = 0 } = {}) {
-  if (fretKey(a) === fretKey(b)) return 0
+export function moveCost(a, b, { climb = 0, jump = 1.2, leap = 0, still = 0 } = {}) {
+  if (fretKey(a) === fretKey(b)) return still // `still`: the price of a chord change nobody hears
   const ma = midisOf(a)
   const mb = midisOf(b)
   let cost = 0
@@ -323,7 +344,7 @@ export function moveCost(a, b, { climb = 0, jump = 1.2, leap = 0 } = {}) {
 }
 
 /** Cheapest path through layers of { frets, cost }. `enter` = frets coming in. */
-function solve(layers, enter, feel) {
+function solve(layers, enter, feel, move = (a, b) => moveCost(a, b, feel)) {
   let totals = layers[0].map((c) => c.cost + (enter ? moveCost(enter, c.frets, { jump: feel.jump }) * 0.15 : 0))
   const backs = []
   for (let i = 1; i < layers.length; i++) {
@@ -332,7 +353,7 @@ function solve(layers, enter, feel) {
       let best = Infinity
       let from = 0
       layers[i - 1].forEach((p, j) => {
-        const t = totals[j] + moveCost(p.frets, c.frets, feel)
+        const t = totals[j] + move(p.frets, c.frets)
         if (t < best) { best = t; from = j }
       })
       back.push(from)
@@ -357,12 +378,20 @@ function loopPath(layers, names, enter, feel) {
   let n = 1
   while (n < names.length && !names.every((name, i) => name === names[i % n])) n++
   const loop = layers.slice(0, n)
+  // Every way round asks about the same moves, so work each one out once.
+  const known = new Map()
+  const move = (a, b) => {
+    if (!known.has(a)) known.set(a, new Map())
+    const from = known.get(a)
+    if (!from.has(b)) from.set(b, moveCost(a, b, feel))
+    return from.get(b)
+  }
   let best = null
   let least = Infinity
   for (const first of loop[0]) {
     // Ends where it began, so the last chord is chosen with the way back in mind.
-    const path = solve([[first], ...loop.slice(1), [{ ...first, cost: 0 }]], null, feel)
-    const total = path.reduce((sum, c, i) => sum + c.cost + (i ? moveCost(path[i - 1].frets, c.frets, feel) : 0), 0)
+    const path = solve([[first], ...loop.slice(1), [{ ...first, cost: 0 }]], null, feel, move)
+    const total = path.reduce((sum, c, i) => sum + c.cost + (i ? move(path[i - 1].frets, c.frets) : 0), 0)
       + (enter ? moveCost(enter, first.frets, { jump: feel.jump }) * 0.15 : 0)
     if (total < least) {
       least = total
@@ -371,6 +400,9 @@ function loopPath(layers, names, enter, feel) {
   }
   return layers.map((_, i) => best[i % n])
 }
+
+// Trying every way round a loop is slow, so only shapes with a real chance go in.
+const shortlist = (layer) => (layer.length > 20 ? [...layer].sort((a, b) => a.cost - b.cost).slice(0, 20) : layer)
 
 /** "[Chorus]" and "chorus:" are one section, and so are both choruses of a song. */
 export const planKey = (label) => String(label || '').replace(/[[\]:]/g, '').trim().toLowerCase()
@@ -390,9 +422,9 @@ const PICK_JUMP = 4 // chords beside a pick follow it onto its strings
  * Voice one section. steps: [{ chord, pin }]; a pin is a hand-picked shape and
  * is never changed: the rest is solved around it. Returns a candidate or null per step.
  */
-export function voiceSection(steps, { style, key, zone, enter = null, climb = 0, area = null }) {
+export function voiceSection(steps, { style, key, zone, kind, enter = null, climb = 0, area = null }) {
   // Open fifths are all one shape, so staying on the same strings matters most.
-  const feel = style.open ? { climb, jump: 9, leap: 5 } : { climb }
+  const feel = style.open ? { climb, jump: 9, leap: 5 } : style.mix ? { climb, jump: 5, leap: 2, still: 8 } : { climb }
   const tonic = keyTonic(key)
   const place = readArea(area)
   const known = steps.map(({ chord, pin }) => {
@@ -403,13 +435,15 @@ export function voiceSection(steps, { style, key, zone, enter = null, climb = 0,
   const out = Array(steps.length).fill(null)
   const idx = known.flatMap((c, i) => (c.shapes.length || c.pin ? [i] : []))
   if (!idx.length) return out
-  const costOf = (s, i, z) => shapeCost(s, { style, zone: z, tonic, bass: known[i].tones?.bass ?? null })
+  const costOf = (s, i, z) => shapeCost(s, { style, zone: z, tonic, kind, bass: known[i].tones?.bass ?? null })
 
   // Lean each chord toward the shape it already uses most in this section, so a
   // repeated loop is one thing to learn, not four.
   const settle = (layers, how = feel) => {
-    if (style.open) return loopPath(layers, idx.map((i) => `${known[i].name}=${fretKey(known[i].pin?.frets)}`), enter, how)
-    let path = solve(layers, enter, how)
+    const names = idx.map((i) => `${known[i].name}=${fretKey(known[i].pin?.frets)}`)
+    if (style.open) return loopPath(layers, names, enter, how)
+    const join = style.mix ? (l) => loopPath(l.map(shortlist), names, enter, how) : (l) => solve(l, enter, how)
+    let path = join(layers)
     for (let pass = 0; pass < 2; pass++) {
       const votes = new Map()
       path.forEach((c, k) => {
@@ -420,10 +454,10 @@ export function voiceSection(steps, { style, key, zone, enter = null, climb = 0,
         v.set(fretKey(c.frets), (v.get(fretKey(c.frets)) || 0) + 1)
       })
       const home = new Map([...votes].map(([name, v]) => [name, [...v].reduce((a, b) => (b[1] > a[1] ? b : a))[0]]))
-      path = solve(layers.map((layer, k) => layer.map((c) => ({
+      path = join(layers.map((layer, k) => layer.map((c) => ({
         ...c,
         cost: c.cost - (fretKey(c.frets) === home.get(known[idx[k]].name) ? 6 : 0),
-      }))), enter, how)
+      }))))
     }
     return path
   }
