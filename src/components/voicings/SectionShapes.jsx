@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { sectionSets } from '../../lib/voicings/switching'
+import { sectionSets, stringsName } from '../../lib/voicings/switching'
 import { STYLES, planKey } from '../../lib/voicings/worship'
 
 /**
@@ -20,6 +20,7 @@ export default function SectionShapes({ section, shapes }) {
   const at = Math.max(0, sets.findIndex((s) => s.area === area))
   const go = (dir) => shapes.setSection(label, { area: sets[(at + dir + sets.length) % sets.length].area })
   const held = section.items.flatMap((i) => (i.frets || []).filter((f) => f != null))
+  const on = stringsName(section.items.map((i) => i.frets))
   const name = label || 'this song'
   const arrow = 'hit-area-sm flex h-7 w-7 items-center justify-center rounded border border-[var(--color-border)] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] hover:border-[var(--color-ink-muted)]'
 
@@ -37,7 +38,7 @@ export default function SectionShapes({ section, shapes }) {
         <div role='group' aria-label={`Set of shapes for ${name}`} className='flex items-center gap-3'>
           <button type='button' className={arrow} onClick={() => go(-1)} aria-label={`Previous set for ${name}`}><ChevronLeft size={15} /></button>
           <span aria-live='polite'>
-            {picked ? 'Your shapes' : `Set ${at + 1} of ${sets.length}`}, frets {Math.min(...held)} to {Math.max(...held)}
+            {picked ? 'Your shapes' : `Set ${at + 1} of ${sets.length}`}, {on && `${on}, `}frets {Math.min(...held)} to {Math.max(...held)}
           </span>
           <button type='button' className={arrow} onClick={() => go(1)} aria-label={`Next set for ${name}`}><ChevronRight size={15} /></button>
         </div>

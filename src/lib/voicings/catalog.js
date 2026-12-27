@@ -109,8 +109,10 @@ function record(rootChord, family, suffix, f) {
   }
 }
 
-// Middle strings first, then the rest; low on the neck before high.
-const byPlace = (a, b) => (a.shape === 'D-G-B' ? 0 : 1) - (b.shape === 'D-G-B' ? 0 : 1) || a.position - b.position || reachMm(a.frets) - reachMm(b.frets)
+// Middle strings first, then the top three, then the rest; low on the neck before high.
+const PLACES = { 'D-G-B': 0, 'G-B-E': 1 }
+const place = (v) => PLACES[v.shape] ?? 2
+const byPlace = (a, b) => place(a) - place(b) || a.position - b.position || reachMm(a.frets) - reachMm(b.frets)
 const order = new Map(FAMILIES.map((f, i) => [f.id, i]))
 
 function build() {

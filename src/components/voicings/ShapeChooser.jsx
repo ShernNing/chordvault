@@ -100,7 +100,7 @@ export default function ShapeChooser({
               </h3>
               <div className='grid grid-cols-3 gap-2'>
                 {g.items.map((c) => (
-                  <Option key={fretKey(c.frets)} shape={c} chord={chord} plain={g.id === 'open'} on={fretKey(c.frets) === now} onPick={onPick} />
+                  <Option key={fretKey(c.frets)} shape={c} chord={chord} plain={g.kind === 'open'} on={fretKey(c.frets) === now} onPick={onPick} />
                 ))}
               </div>
             </section>

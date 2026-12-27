@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseRawContent } from '../ingestion'
 import { NO_SHAPES, dropOwn, mergeStores, movedChords, pickShape, readShapes, setSection, unpickShape, voiceWith, writeOwn, writeShapes } from './songShapes'
-import { sectionSets, shapeOptions } from './switching'
+import { sectionSets, shapeOptions, stringsName } from './switching'
 import { moveCost, planKey, voiceSong } from './worship'
 import { formatFrets } from './notes'
 
@@ -66,7 +66,7 @@ describe('flow around a pick', () => {
   it.each(NAMES)('stays connected in %s, in every style', (key) => {
     const chords = [at(key, 0), at(key, 7), `${at(key, 9)}m`, at(key, 5)]
     for (const style of ['open', 'ring', 'flow']) for (const which of [0, 1, 2, 3]) {
-      for (const option of shapeOptions(chords[which], { style, key }).groups.find((g) => g.id === 'open').items) {
+      for (const option of shapeOptions(chords[which], { style, key }).groups.filter((g) => g.kind === 'open').flatMap((g) => g.items)) {
         const pins = [...chords, ...chords].map((c) => (c === chords[which] ? { name: c, ...option } : null))
         const [{ items }] = voiceSong([{ label: 'Chorus', chords: [...chords, ...chords], pins }], { style, key })
         // A pick at either end of the neck is a reach by choice; allow one fret more.
@@ -99,6 +99,18 @@ describe('sets for a section', () => {
       }
     }
   })
+  it('always has a set of open fifths on the top three strings', () => {
+    for (const key of NAMES) {
+      const sets = sectionSets('Chorus', [at(key, 0), at(key, 7), `${at(key, 9)}m`, at(key, 5)], { style: 'open', key })
+      expect(sets.map((s) => stringsName(s.shapes)), key).toEqual(expect.arrayContaining(['top strings', 'middle strings', 'low strings']))
+    }
+    const top = sectionSets('Chorus', chords, { style: 'open', key: 'G' }).find((s) => stringsName(s.shapes) === 'top strings')
+    expect(top.shapes.map(formatFrets).slice(0, 2)).toEqual(['x x x 7 8 10', 'x x x 7 10 10'])
+  })
+  it('names the strings only when the whole set shares them', () => {
+    expect(stringsName([[x, x, 5, 7, 8, x], [x, x, x, 7, 8, 10]])).toBe('')
+    expect(stringsName([])).toBe('')
+  })
   it('is what the chart then shows, in any key', () => {
     const before = voice(NO_SHAPES, 'open')
     const [, second] = sectionSets('Chorus', chords, { style: 'open', key: 'G' })
@@ -130,6 +142,29 @@ describe('options for one chord', () => {
     for (const style of ['open', 'ring', 'flow', 'ambient', 'rhythm']) {
       const open = shapeOptions('G', { style, key: 'G', prev, next: prev }).groups.find((g) => g.id === 'open')
       expect(open.items.map((c) => formatFrets(c.frets))).toContain('x x 5 7 8 x')
+    }
+  })
+  it('lists the top string fifths by themselves, for every root', () => {
+    const top = (chord, style = 'ring') => shapeOptions(chord, { style, key: 'G' }).groups.find((g) => g.id === 'open-top')?.items || []
+    for (const style of ['open', 'ring', 'flow', 'ambient', 'rhythm']) {
+      expect(top('G', style).map((c) => formatFrets(c.frets))).toContain('x x x 7 8 10')
+      expect(top('D', style).map((c) => formatFrets(c.frets))).toContain('x x x 7 10 10')
+    }
+    // Both kinds everywhere they fit below the 15th fret: [0, 1, 3] and [0, 3, 3] from the first finger.
+    for (const n of NAMES) for (const q of ['', 'm']) {
+      const kinds = top(n + q).map((c) => c.frets.slice(3).map((f) => f - c.frets[3]).join())
+      expect(kinds, n + q).toContain('0,1,3')
+      expect(kinds, n + q).toContain('0,3,3')
+    }
+  })
+  it('brings the next chord onto the top strings with it', () => {
+    const { best } = shapeOptions('D', { style: 'ring', key: 'G', prev: [x, x, x, 7, 8, 10] })
+    expect(formatFrets(best[0].frets)).toBe('x x x 7 10 10')
+    for (const key of NAMES) {
+      const loop = [at(key, 0), at(key, 7), `${at(key, 9)}m`, at(key, 5)]
+      const g = shapeOptions(loop[0], { style: 'open', key }).groups.find((o) => o.id === 'open-top').items[0]
+      const [{ items }] = voiceSong([{ label: 'Chorus', chords: loop, pins: [{ name: loop[0], ...g }, null, null, null] }], { style: 'open', key })
+      expect(stringsName(items.map((i) => i.frets)), `${key} ${items.map((i) => formatFrets(i.frets)).join(' | ')}`).toBe('top strings')
     }
   })
   it('leads with what is smoothest from the chords either side', () => {
