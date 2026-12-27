@@ -218,6 +218,8 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
   setlist, give the recording a key of its own, or pick a play style to show in the chart
 - In Practice and Perform, a list of the song's sections down the side jumps to any of
   them, and the electric part beside the chart can be dragged wider
+- Two columns in Practice and Perform (tablet and up): the chart is laid out in full
+  screens, and the pedal and auto-scroll turn them like pages
 - Electric parts beside the chart in Perform, players assigned to parts, and a
   PDF of one part for the whole set
 - Export to PDF: songs are packed onto A4 pages (half-width columns where they

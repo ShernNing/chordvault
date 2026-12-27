@@ -22,6 +22,13 @@ setlist opens the same screen with the recordings showing, and does not count so
   in a rearranged song each get their own. Jumps are instant.
 - **The electric panel's width** (tablet and up) is dragged with `PanelResizer` and kept on
   this device. The chart always keeps 320px.
+- **Two columns** (`StageColumns`, `src/lib/stageColumns.js`) are read down the left, down the
+  right, then on to the next full screen, so nobody scrolls back up past the whole song. A
+  section stays whole if it fits in a column, else it carries on at the top of the next,
+  between lines. Heights are measured, not estimated, since shapes make them vary a lot.
+  Auto-scroll holds each screen for as long as it takes to read, then turns it; the pedal
+  turns one screen a press. A new layout keeps the same line at the head of the screen.
+  Offered where the chart is at least 600px wide; the choice is kept on this device.
 - **One player for the whole set**, so the next song can start without a new tap on an iPad.
   Changing song while one plays carries on; so does the end of a song if that is turned on.
 - **Notes** is the play style shared with the song page. Sections can be restyled here,

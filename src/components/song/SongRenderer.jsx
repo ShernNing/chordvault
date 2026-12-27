@@ -3,6 +3,7 @@ import { AlertTriangle, Save, Undo2 } from "lucide-react";
 import { transposeParsedContent } from "../../lib/transposition";
 import { annotateNashville, normalizeNashville } from "../../lib/nashville";
 import { normalizeSectionHeader, cleanSongTitle } from "../../lib/ingestion";
+import StageColumns from "./StageColumns";
 import InlineVoicingRow from "./InlineVoicingRow";
 import SectionShapes from "../voicings/SectionShapes";
 import { ChartLeads } from "./EgEntryView";
@@ -50,6 +51,23 @@ function _groupIntoSections(groups) {
   }
   sections.push(cur);
   return sections.filter((s) => s.header !== null || s.groups.length > 0);
+}
+
+// The pieces a stage column may break between: a heading stays with the line after
+// it, and blank lines with the one before. `section` counts headings, from 0.
+function _stageUnits(sections) {
+  let section = -1;
+  return sections.flatMap(({ header, groups }) => {
+    if (header) section += 1;
+    const units = [{ section, start: true, groups: header ? [header] : [] }];
+    let open = true; // still waiting for the first line
+    for (const g of groups) {
+      if (open || g.line?.type === "blank") units[units.length - 1].groups.push(g);
+      else units.push({ section, start: false, groups: [g] });
+      if (g.line?.type !== "blank") open = false;
+    }
+    return units;
+  });
 }
 
 function _estimateSectionHeight(section, isFirst) {
@@ -262,6 +280,9 @@ export default function SongRenderer({
   shapes = null,
   sectionNotes = null,
   sectionLeads = null,
+  // On stage: two columns, a screenful of this many px at a time (see StageColumns).
+  stageView = null,
+  onStageLayout = null,
 }) {
   const [overrides, setOverrides] = useState({});
   // Screen only. `shapes` comes from useSongShapes and is keyed by the same
@@ -476,6 +497,19 @@ export default function SongRenderer({
 
   // 2-column: group by section, split left-first, render as flex columns
   const sections = _groupIntoSections(groups);
+  if (stageView) {
+    return (
+      <div className='chord-sheet'>
+        {voicingSaveBar}
+        {sectionShapes(null)}
+        <StageColumns
+          view={stageView}
+          onLayout={onStageLayout}
+          units={_stageUnits(sections).map((u) => ({ ...u, node: u.groups.map(renderGroup) }))}
+        />
+      </div>
+    );
+  }
   const { left, right } = _splitSections(
     sections,
     SCREEN_COLUMN_HEIGHT * (12 / Math.max(fontSize, 10)),
