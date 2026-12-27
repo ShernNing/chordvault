@@ -17,26 +17,7 @@ import {
 // JS-based section splitting so sections never break across columns.
 // Fill left column first; only start right column when left overflows.
 
-const SCREEN_COLUMN_HEIGHT = 856; // 920px container − 2×32px padding
 const PRINT_COLUMN_HEIGHT = 1000; // ~A4 content area minus song header
-
-function _estimateGroupHeight(group) {
-  if (group.type === "pair") return 35; // chord(14) + lyric(17) + gap(4)
-  switch (group.line?.type) {
-    case "section_header":
-      return 38; // text(14) + margin-top(16) + margin-bottom(8)
-    case "chord_line":
-      return 18;
-    case "lyric_line":
-      return 17;
-    case "annotation":
-      return 20;
-    case "blank":
-      return 16;
-    default:
-      return 17;
-  }
-}
 
 function _groupIntoSections(groups) {
   const sections = [];
@@ -53,47 +34,19 @@ function _groupIntoSections(groups) {
   return sections.filter((s) => s.header !== null || s.groups.length > 0);
 }
 
-// The pieces a stage column may break between: a heading stays with the line after
-// it, and blank lines with the one before. `section` counts headings, from 0.
-function _stageUnits(sections) {
-  let section = -1;
-  return sections.flatMap(({ header, groups }) => {
-    if (header) section += 1;
-    const units = [{ section, start: true, groups: header ? [header] : [] }];
-    let open = true; // still waiting for the first line
-    for (const g of groups) {
-      if (open || g.line?.type === "blank") units[units.length - 1].groups.push(g);
-      else units.push({ section, start: false, groups: [g] });
-      if (g.line?.type !== "blank") open = false;
-    }
-    return units;
-  });
-}
-
-function _estimateSectionHeight(section, isFirst) {
-  // First section has no margin-top on its header
-  let h = section.header ? (isFirst ? 22 : 38) : 0;
-  for (const g of section.groups) h += _estimateGroupHeight(g);
-  return h;
-}
-
-function _splitSections(sections, colHeight) {
-  const left = [],
-    right = [];
-  let leftH = 0,
-    useRight = false;
-  for (let i = 0; i < sections.length; i++) {
-    const h = _estimateSectionHeight(sections[i], i === 0);
-    if (useRight || (leftH > 0 && leftH + h > colHeight)) {
-      useRight = true;
-      right.push(sections[i]);
-    } else {
-      left.push(sections[i]);
-      leftH += h;
-    }
+// The lines of a section, as pieces a column may break between: blank lines stay
+// with the one before.
+function _sectionLines(groups) {
+  const units = [];
+  for (const g of groups) {
+    if (units.length && g.line?.type === "blank") units[units.length - 1].push(g);
+    else units.push([g]);
   }
-  return { left, right };
+  return units;
 }
+
+const _chunks = (list, size) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 function _estimatePrintLineHeight(line) {
   switch (line.type) {
@@ -274,13 +227,12 @@ export default function SongRenderer({
   printMode = false,
   onLineTypeOverride = null,
   onChordClick = null,
-  fontSize = 14,
   nashville = false,
   voicings = false,
   shapes = null,
   sectionNotes = null,
   sectionLeads = null,
-  // On stage: two columns, a screenful of this many px at a time (see StageColumns).
+  // On stage: two columns laid out for a screen this many px tall (see StageColumns).
   stageView = null,
   onStageLayout = null,
 }) {
@@ -495,7 +447,7 @@ export default function SongRenderer({
     );
   }
 
-  // 2-column: group by section, split left-first, render as flex columns
+  // 2-column: each section spread over both columns, the next one below it
   const sections = _groupIntoSections(groups);
   if (stageView) {
     return (
@@ -505,32 +457,35 @@ export default function SongRenderer({
         <StageColumns
           view={stageView}
           onLayout={onStageLayout}
-          units={_stageUnits(sections).map((u) => ({ ...u, node: u.groups.map(renderGroup) }))}
+          units={sections.flatMap(({ header, groups: own }) => [
+            ...(header ? [{ head: true, node: renderGroup(header) }] : []),
+            ..._sectionLines(own).map((unit) => ({ head: false, node: unit.map(renderGroup) })),
+          ])}
         />
       </div>
     );
   }
-  const { left, right } = _splitSections(
-    sections,
-    SCREEN_COLUMN_HEIGHT * (12 / Math.max(fontSize, 10)),
-  );
-
-  const renderCol = (colSections) =>
-    colSections.flatMap((section) =>
-      (section.header
-        ? [section.header, ...section.groups]
-        : section.groups
-      ).map(renderGroup),
-    );
-
+  // Down the left, then down the right, a section at a time. Long ones go in turns, so
+  // there is never far to go back up; one column where two would be too narrow.
+  const turn = showVoicings ? 4 : 16;
   return (
     <div className='chord-sheet'>
       {voicingSaveBar}
       {sectionShapes(null)}
-      <div className='flex gap-8'>
-        <div className='flex-1 min-w-0'>{renderCol(left)}</div>
-        <div className='flex-1 min-w-0'>{renderCol(right)}</div>
-      </div>
+      {sections.map(({ header, groups: own }, i) => (
+        <React.Fragment key={i}>
+          {header && renderGroup(header)}
+          {_chunks(_sectionLines(own), turn).map((lines, n) => (
+            <div key={n} style={{ columns: "2 15rem", columnGap: "2rem" }}>
+              {lines.map((unit, k) => (
+                <div key={k} className='break-inside-avoid flow-root'>
+                  {unit.map(renderGroup)}
+                </div>
+              ))}
+            </div>
+          ))}
+        </React.Fragment>
+      ))}
     </div>
   );
 }

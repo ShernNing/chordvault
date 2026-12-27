@@ -4,18 +4,17 @@ import { layoutColumns } from "../../lib/stageColumns";
 const HALF = "calc(50% - 16px)";
 
 /**
- * A chart in two columns, a screenful (`view` px) at a time. `units` are its pieces,
- * `[{ node, section, start }]`: a line with its chords and shapes, the first of a
- * section together with the heading. They are placed from their real heights and
- * moved without being drawn again, so shapes appearing or a wider side panel just
- * settles. `onLayout(strips)` gives the columns in reading order, measured from the
- * top of this box.
+ * A chart in two columns, each section spread over both, for a `view` px tall
+ * screen. `units` are its pieces, `[{ node, head }]`: a heading, or a line with its
+ * chords and shapes. They are placed from their real heights and moved without being
+ * drawn again, so shapes appearing or a wider side panel just settles.
+ * `onLayout(rows)` gives the rows, measured from the top of this box.
  */
 export default function StageColumns({ units, view, onLayout }) {
   const boxRef = useRef(null);
   const [heights, setHeights] = useState([]);
   const count = units.length;
-  const starts = units.map((u) => (u.start ? 1 : 0)).join("");
+  const heads = units.map((u) => (u.head ? 1 : 0)).join("");
 
   useLayoutEffect(() => {
     const blocks = [...boxRef.current.children];
@@ -29,21 +28,23 @@ export default function StageColumns({ units, view, onLayout }) {
     return () => observer.disconnect();
   }, [count]);
 
-  const { places, strips, height } = useMemo(
-    () => layoutColumns(heights.map((h, i) => ({ height: h, start: starts[i] === "1" })), view),
-    [heights, starts, view],
+  const { places, rows, height } = useMemo(
+    () => layoutColumns(heights.map((h, i) => ({ height: h, head: heads[i] === "1" })), view),
+    [heights, heads, view],
   );
-  useLayoutEffect(() => onLayout?.(strips), [strips, onLayout]);
+  useLayoutEffect(() => onLayout?.(rows), [rows, onLayout]);
 
   return (
     <div ref={boxRef} data-stage-columns='' className='relative' style={{ height }}>
       {units.map((unit, i) => (
         <div
           key={i}
-          data-stage-row={places[i]?.rowTop ?? 0}
-          data-stage-section={unit.section}
           className='absolute flow-root'
-          style={{ width: HALF, top: places[i]?.top ?? 0, [places[i]?.col ? "right" : "left"]: 0 }}
+          style={{
+            width: unit.head ? "100%" : HALF,
+            top: places[i]?.top ?? 0,
+            [places[i]?.col ? "right" : "left"]: 0,
+          }}
         >
           {unit.node}
         </div>

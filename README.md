@@ -174,7 +174,8 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 
 - Monospace chord alignment (Courier New)
 - Section headers: `[Chorus]`, `[Verse]`, etc.
-- 2-column toggle for longer songs
+- Two columns for longer songs: each section fills both columns, the next one starts below it
+- A list of the song's sections beside the chart jumps to any of them
 - Uncertain line detection with manual override
 
 ### Transposition
@@ -218,8 +219,8 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
   setlist, give the recording a key of its own, or pick a play style to show in the chart
 - In Practice and Perform, a list of the song's sections down the side jumps to any of
   them, and the electric part beside the chart can be dragged wider
-- Two columns in Practice and Perform (tablet and up): the chart is laid out in full
-  screens, and the pedal and auto-scroll turn them like pages
+- Two columns in Practice and Perform (tablet and up): each section fills both columns
+  with the next one below, and the pedal and auto-scroll only ever move down
 - Electric parts beside the chart in Perform, players assigned to parts, and a
   PDF of one part for the whole set
 - Export to PDF: songs are packed onto A4 pages (half-width columns where they

@@ -88,6 +88,8 @@ import { styleIn } from "../lib/voicings/worship";
 import SongVoicingsPanel from "../components/voicings/SongVoicingsPanel";
 import ElectricGuitarNotesPanel from "../components/song/ElectricGuitarNotesPanel";
 import EgStagePanel from "../components/song/EgStagePanel";
+import SectionRail from "../components/song/SectionRail";
+import { chartSections } from "../lib/sectionNav";
 import PlayStyleGuide from "../components/song/PlayStyleGuide";
 import PracticePanel from "../components/song/PracticePanel";
 import { beatsIn } from "../lib/meter";
@@ -228,6 +230,7 @@ export default function SongView() {
   // While performing, the docked panel carries the play style instead.
   const guideBeside =
     play.on && play.notes === "side" && !(showPerform && stageEg);
+  const hasSections = chartSections(song.parsed_content).length > 1;
 
   const handleTransposeChange = (semitones, capo) => {
     setTranspose({ semitones, capo });
@@ -516,7 +519,7 @@ export default function SongView() {
 
   return (
     <div
-      className={`${guideBeside ? "max-w-6xl" : "max-w-4xl"} mx-auto space-y-4 ${
+      className={`${guideBeside ? "max-w-6xl" : hasSections ? "max-w-5xl" : "max-w-4xl"} mx-auto space-y-4 ${
         // Keep the chart clear of the docked electric part.
         showPerform && stageEg ? "pb-[40vh] sm:pb-0 sm:pr-[380px]" : ""
       }`}
@@ -868,6 +871,7 @@ export default function SongView() {
         shapes={shapes}
         sectionNotes={sectionNotes}
         sectionLeads={play.leads ? leads : null}
+        compactList={showPerform && stageEg}
       />
       </div>
 
@@ -1326,8 +1330,10 @@ function ChordSheetPage({
   shapes = null,
   sectionNotes = null,
   sectionLeads = null,
+  compactList = false,
 }) {
   const measureRef = React.useRef(null);
+  const chartRef = React.useRef(null);
   const [isOverflowing, setIsOverflowing] = React.useState(false);
 
   const A4_CONTENT_HEIGHT = 920;
@@ -1344,17 +1350,25 @@ function ChordSheetPage({
     twoColumn === true || (twoColumn === "auto" && isOverflowing);
 
   return (
+    // On phones the list goes out to the edge of the screen, to leave the chart its width.
+    <div className='flex gap-1 sm:gap-3 -ml-4 sm:ml-0'>
+    <SectionRail
+      key={song.id}
+      content={song.parsed_content}
+      chartRef={chartRef}
+      columns={effectiveTwoCol}
+      compact={compactList}
+    />
     <div
       ref={printRef}
-      className='relative border border-[var(--color-border)] rounded-lg bg-[var(--color-bg)] overflow-hidden'
+      className='relative flex-1 min-w-0 border border-[var(--color-border)] rounded-lg bg-[var(--color-bg)] overflow-hidden'
     >
-      <div className='p-4 sm:p-8'>
+      <div ref={chartRef} className='p-4 sm:p-8'>
         <SongRenderer
           parsedContent={song.parsed_content}
           semitones={semitones}
           targetKey={targetKey}
           twoColumn={effectiveTwoCol}
-          fontSize={fontSize}
           onLineTypeOverride={onLineTypeOverride}
           onChordClick={onChordClick}
           nashville={nashville}
@@ -1384,11 +1398,11 @@ function ChordSheetPage({
             semitones={semitones}
             targetKey={targetKey}
             twoColumn={false}
-            fontSize={fontSize}
             nashville={nashville}
           />
         </div>
       </div>
+    </div>
     </div>
   );
 }

@@ -25,13 +25,13 @@ import { useMetronome } from "../../lib/useMetronome";
 import { createPager, createScrollAccumulator } from "../../lib/autoScroll";
 import {
   ROW_MARGIN,
-  createStopPager,
-  pedalStops,
+  createRowPager,
+  lastPage,
   readAt,
   readingLength,
+  rowOn,
+  rowWith,
   scrollFor,
-  stripOn,
-  stripWith,
 } from "../../lib/stageColumns";
 import { useWakeLock } from "../../lib/wakeLock";
 import { usePerformSurface } from "../../lib/stageChrome";
@@ -56,7 +56,7 @@ import { useAuth } from "../../lib/AuthContext";
 import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm, useSongMeter } from "../../lib/egHooks";
 import { Button, Tooltip } from "../ui";
 import PanelResizer, { PANEL_WIDTH } from "./PanelResizer";
-import SectionRail from "./SectionRail";
+import SectionRail from "../song/SectionRail";
 import SetAudioBar from "./SetAudioBar";
 
 const TWO_COLUMN_MIN = 600; // px of chart: less leaves columns too narrow for a line
@@ -91,7 +91,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   const slot = playable[index];
   const song = slot?.song;
 
-  // Two columns, a screenful at a time, where the chart has room for them.
+  // Two columns, a section at a time, where the chart has room for them.
   const [wantColumns, setWantColumns] = useLocalStorage("cv-stage-columns", false);
   const [area, setArea] = useState({ view: 0, roomy: false });
   useEffect(() => {
@@ -106,30 +106,31 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
     return () => observer.disconnect();
   }, []);
   const columns = wantColumns && area.roomy;
-  // The columns in reading order: from their own top, and as scroll positions.
-  const stripsRef = useRef([]);
-  const scrollStrips = useCallback(() => {
+  // The rows of columns: from their own top, and as scroll positions.
+  const rowsRef = useRef([]);
+  const scrollRows = useCallback(() => {
     const el = scrollRef.current;
     const box = chartRef.current?.querySelector("[data-stage-columns]");
     if (!el || !box) return [];
     const from = box.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - ROW_MARGIN;
-    return stripsRef.current.map((s) => ({ ...s, top: s.top ? s.top + from : 0 }));
+    return rowsRef.current.map((r) => ({ ...r, top: r.top ? r.top + from : 0 }));
   }, []);
-  // The line at the head of the page. A new layout (more shapes, bigger text, the
-  // audio bar opening) goes to wherever that has moved. Infinity: the last page.
+  // The line at the top of the screen. A new layout (more shapes, bigger text, the
+  // audio bar opening) goes to wherever that has moved. Infinity: the last screen.
   const headRef = useRef(0);
-  const keepStrips = useCallback(
-    (strips) => {
-      stripsRef.current = strips;
-      const strip = stripWith(scrollStrips(), headRef.current);
-      if (strip) scrollRef.current.scrollTop = strip.top;
+  const keepRows = useCallback(
+    (laidOut) => {
+      rowsRef.current = laidOut;
+      const rows = scrollRows();
+      const row = rowWith(rows, headRef.current);
+      if (row) scrollRef.current.scrollTop = headRef.current === Infinity ? lastPage(rows, area.view) : row.top;
     },
-    [scrollStrips],
+    [scrollRows, area.view],
   );
   const noteHead = () => {
     if (!columns) return;
-    const strip = stripOn(scrollStrips(), scrollRef.current.scrollTop, area.view);
-    if (strip) headRef.current = strip.first;
+    const row = rowOn(scrollRows(), scrollRef.current.scrollTop, area.view);
+    if (row) headRef.current = row.first;
   };
 
   // Keys tried here, by slot: only for this visit unless saved.
@@ -217,7 +218,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   const recomputeBpmSpeed = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const scrollable = columns ? readingLength(stripsRef.current) : el.scrollHeight - el.clientHeight;
+    const scrollable = columns ? readingLength(rowsRef.current) : el.scrollHeight - el.clientHeight;
     if (scrollable > 0 && durationSec > 0) setBpmSpeed(scrollable / durationSec);
   }, [durationSec, columns]);
   const activeSpeed = bpmSync ? bpmSpeed : manualSpeed;
@@ -262,8 +263,8 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   // Foot pedal: page through the chart, and change song only from its end (or,
   // going back, from its top, landing on the end of the song before).
   const [linePager] = useState(createPager);
-  const [stopPager] = useState(createStopPager);
-  const pager = columns ? stopPager : linePager;
+  const [rowPager] = useState(createRowPager);
+  const pager = columns ? rowPager : linePager;
   const landAtEndRef = useRef(false);
   const chartEnd = () => {
     const el = scrollRef.current;
@@ -275,7 +276,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
     if (!el) return;
     const press = { top: el.scrollTop, now: performance.now(), dir };
     const top = columns
-      ? pager.press({ ...press, stops: pedalStops(scrollStrips(), area.view, el.scrollHeight - el.clientHeight) })
+      ? pager.press({ ...press, rows: scrollRows(), view: area.view })
       : pager.press({ ...press, view: el.clientHeight, end: chartEnd() });
     if (top == null) {
       landAtEndRef.current = dir < 0 && index > 0;
@@ -308,7 +309,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   lastPlace.current = () => {
     const el = scrollRef.current;
     if (!columns) return Math.max(0, chartEnd() - el.clientHeight);
-    return pedalStops(scrollStrips(), area.view, el.scrollHeight - el.clientHeight).at(-1) ?? 0;
+    return lastPage(scrollRows(), area.view);
   };
 
   // Reset scroll when the song changes; mark it played. Keyed on the id: saving
@@ -318,7 +319,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
     if (!songId) return;
     tapsRef.current = [];
     linePager.reset();
-    stopPager.reset();
+    rowPager.reset();
     scrollRef.current?.scrollTo({ top: 0 });
     headRef.current = landAtEndRef.current ? Infinity : 0;
     if (landAtEndRef.current) {
@@ -329,7 +330,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
     setScrolling(false);
     // Practising a song isn't playing it.
     if (!practice) supabaseSongOps.markPlayed(songId).catch(() => {});
-  }, [index, songId, linePager, stopPager, practice]);
+  }, [index, songId, linePager, rowPager, practice]);
 
   // Auto-scroll the content container.
   useEffect(() => {
@@ -348,14 +349,15 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
       last = ts;
       const el = scrollRef.current;
       if (el && columns) {
-        const strips = scrollStrips();
-        if (at == null || Math.abs(el.scrollTop - at) > 2) read = readAt(strips, el.scrollTop, area.view);
+        const rows = scrollRows();
+        if (at == null || Math.abs(el.scrollTop - at) > 2) read = readAt(rows, el.scrollTop, area.view);
         read += speedRef.current * dt;
-        if (read >= readingLength(strips)) {
+        if (read >= readingLength(rows)) {
           setScrolling(false);
           return;
         }
-        el.scrollTop = scrollFor(strips, read, area.view);
+        const to = scrollFor(rows, read, area.view, el.scrollTop);
+        if (to !== el.scrollTop) el.scrollTop = to;
         at = el.scrollTop;
       } else if (el) {
         const px = acc.step(el.scrollTop, speedRef.current * dt);
@@ -369,7 +371,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [scrolling, columns, area.view, scrollStrips]);
+  }, [scrolling, columns, area.view, scrollRows]);
 
   const nudgeBpm = (d) => setBpm((b) => Math.max(30, Math.min(300, b + d)));
   const tap = () => {
@@ -625,18 +627,17 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
             parsedContent={song.parsed_content}
             semitones={shapeSemitones}
             targetKey={shapeKey}
-            fontSize={fontSize}
             nashville={nashville}
             sectionNotes={sectionNotes}
             sectionLeads={play.leads ? leads : null}
             twoColumn={columns}
             stageView={columns ? area.view : null}
-            onStageLayout={keepStrips}
+            onStageLayout={keepRows}
             voicings={shapesShown}
             shapes={stageShapes}
           />
           </div>
-          {/* tail space so the last lines can scroll up into view; columns are full screens */}
+          {/* tail space so the last lines can scroll up into view; columns bring their own */}
           {!columns && <div className='h-[40vh]' />}
         </div>
       </div>
