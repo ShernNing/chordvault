@@ -19,6 +19,7 @@ import {
   Music2,
   Eye,
   PlayCircle,
+  Headphones,
   Clock,
   Share2,
   Link2,
@@ -103,7 +104,7 @@ export default function SetlistView() {
   const [exportingDocx, setExportingDocx] = useState(false);
   const [addPanelOpen, setAddPanelOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [performOpen, setPerformOpen] = useState(false);
+  const [stage, setStage] = useState(null); // "perform" | "practice"
   const [egPanelOpen, setEgPanelOpen] = useState(false);
   const [durations, setDurations] = useState({});
   const [sharing, setSharing] = useState(false);
@@ -490,10 +491,19 @@ export default function SetlistView() {
             variant='primary'
             size='lg'
             className='px-4'
-            onClick={() => setPerformOpen(true)}
+            onClick={() => setStage("perform")}
             disabled={slots.length === 0}
           >
             <PlayCircle size={16} /> Perform
+          </Button>
+          <Button
+            variant='secondary'
+            size='lg'
+            className='px-4'
+            onClick={() => setStage("practice")}
+            disabled={slots.length === 0}
+          >
+            <Headphones size={16} /> Practice
           </Button>
           <Button
             variant='secondary'
@@ -800,11 +810,13 @@ export default function SetlistView() {
         />
       )}
 
-      {performOpen && (
+      {stage && (
         <SetlistPerformer
           setlist={setlist}
           slots={slots}
-          onClose={() => setPerformOpen(false)}
+          practice={stage === "practice"}
+          onSaveKey={(slotId, chosen_key) => handleUpdateSlot(slotId, { chosen_key })}
+          onClose={() => setStage(null)}
         />
       )}
     </div>
@@ -958,6 +970,10 @@ function SortableSlot({
   );
   const [localCapo, setLocalCapo] = useState(slot.capo || 0);
   const [confirmRemove, setConfirmRemove] = useState(false);
+
+  // The key can also be saved from the practice screen.
+  const savedKey = slot.chosen_key || slot.song?.original_key || "";
+  useEffect(() => setLocalKey(savedKey), [savedKey]);
 
   const displayKey = localKey || slot.song?.original_key;
   // Minor songs move between minor keys. A key spelled another way (Gb for F#)

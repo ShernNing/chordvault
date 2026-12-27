@@ -11,10 +11,10 @@ import { CHORD_RE } from '../../lib/voicings/inlineVoicings'
  *   line       the chord_line object ({ tokens: [{ text, ... }] })
  *   lineIndex  index of this line within the rendered content array
  *   lookup     (key) => voicing object | null   (key = `${lineIndex}:${tokenIndex}`)
- *   onStep     (key, dir) => void               (dir = 1 | -1)
+ *   onStep     (key, dir) => void               (dir = 1 | -1), no arrows without it
  *   onOpen     (key) => void                    opens the chooser, optional
  */
-export default function InlineVoicingRow({ line, lineIndex, lookup, onStep, onOpen = null }) {
+export default function InlineVoicingRow({ line, lineIndex, lookup, onStep = null, onOpen = null }) {
   if (!line?.tokens) return null
 
   const chips = []
@@ -56,7 +56,7 @@ export default function InlineVoicingRow({ line, lineIndex, lookup, onStep, onOp
             {v?.tones && (
               <span className='text-[11px] leading-none text-[var(--color-ink-soft)]'>{v.tones}</span>
             )}
-            {v?.frets && (
+            {v?.frets && onStep && (
               <div className='flex items-center gap-3'>
                 <button
                   type='button'

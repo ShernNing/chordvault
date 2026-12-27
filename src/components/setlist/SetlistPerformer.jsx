@@ -11,13 +11,13 @@ import {
   Hash,
   Type,
   Guitar,
+  Headphones,
+  ChevronDown,
+  ChevronsDown,
 } from "lucide-react";
 import { createPortal } from "react-dom";
-import {
-  semitonesFromKeyToKey,
-  transposeKey,
-  getCapoDisplay,
-} from "../../lib/transposition";
+import { getCapoDisplay } from "../../lib/transposition";
+import { slotDisplay, slotKeys, triedKey } from "../../lib/setlistKey";
 import { supabaseSongOps } from "../../lib/supabaseOps";
 import { tapsToBpm } from "../../lib/metronome";
 import { useMetronome } from "../../lib/useMetronome";
@@ -37,34 +37,29 @@ import { estimateSongSeconds, formatDuration } from "../../lib/songDuration";
 import SongRenderer from "../song/SongRenderer";
 import EgStagePanel from "../song/EgStagePanel";
 import { usePlayStyle } from "../../lib/usePlayStyle";
-import { useSavedShapes } from "../../lib/useOwnShapes";
-import { styleIn } from "../../lib/voicings/worship";
+import { useSongAudio } from "../../lib/useSongAudio";
+import { useSongShapes } from "../../lib/useSongShapes";
+import { STYLES, styleIn } from "../../lib/voicings/worship";
 import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
 import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm, useSongMeter } from "../../lib/egHooks";
-import { Button, Tooltip, Badge } from "../ui";
+import { Button, Tooltip } from "../ui";
+import SetAudioBar from "./SetAudioBar";
 
-function slotDisplay(slot) {
-  const song = slot.song;
-  const semitones =
-    slot.chosen_key && song?.original_key
-      ? semitonesFromKeyToKey(song.original_key, slot.chosen_key)
-      : 0;
-  const displayKey = slot.chosen_key || song?.original_key || null;
-  const capo = slot.capo || 0;
-  const shapeSemitones = semitones - capo;
-  const shapeKey =
-    capo > 0 && displayKey ? transposeKey(displayKey, -capo) : displayKey;
-  return { displayKey, capo, shapeSemitones, shapeKey };
-}
+const SELECT =
+  "h-8 px-1.5 text-sm rounded border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-ink)] cursor-pointer";
 
 /**
  * SetlistPerformer, full-screen, hands-free performance flow for a whole setlist.
  * Prev/next buttons change song; arrow keys or a Bluetooth page pedal scroll the
  * chart first and change song at its end,
  * carries each slot's key + capo, auto-scrolls, and has a built-in metronome.
+ *
+ * `practice` opens it with the recordings showing. Everything heard and shown is in
+ * the setlist's key; another one can be tried here, and `onSaveKey(slotId, key)`
+ * (resolves false when it failed) makes it the setlist's.
  */
-export default function SetlistPerformer({ setlist, slots, onClose }) {
+export default function SetlistPerformer({ setlist, slots, practice = false, onSaveKey, onClose }) {
   const { fontSize, setFontSize } = useDisplaySettings();
   const playable = (slots || []).filter((s) => s.song);
   const [index, setIndex] = useState(0);
@@ -81,6 +76,20 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
   const slot = playable[index];
   const song = slot?.song;
 
+  // Keys tried here, by slot: only for this visit unless saved.
+  const [tried, setTried] = useState({});
+  const [savingKey, setSavingKey] = useState(false);
+  const { displayKey, capo, semitones, shapeSemitones, shapeKey } = slotDisplay(slot, tried[slot?.id]);
+  const keys = slotKeys(slot, displayKey);
+  const tryKey = (key) => setTried((all) => ({ ...all, [slot.id]: triedKey(slot, key) }));
+  const stepKey = (by) => tryKey(keys[(keys.indexOf(displayKey) + by + 12) % 12]);
+  const saveKey = async () => {
+    setSavingKey(true);
+    if ((await onSaveKey(slot.id, displayKey)) !== false)
+      setTried((all) => ({ ...all, [slot.id]: null }));
+    setSavingKey(false);
+  };
+
   // Electric parts: load the whole set up front, so later songs don't depend on
   // the venue's wifi. An assigned player starts on their own part.
   const { userId, canEditSong } = useAuth();
@@ -91,9 +100,27 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
   const assignedPart =
     players.find((p) => userId && p.user_id === userId)?.part_name || null;
 
-  // Style notes chosen for the chart carry over to the stage.
-  const [play] = usePlayStyle();
-  const { plan } = useSavedShapes(song, play.style);
+  // The play style, its shapes and its notes are the ones used on the song page.
+  const [play, setPlay] = usePlayStyle();
+  const shapesShown = play.on && play.shapes;
+  const rearranged = !!slot?.fullSong && slot.fullSong !== song;
+  const shapes = useSongShapes({
+    song,
+    semitones: shapeSemitones,
+    targetKey: shapeKey,
+    style: play.style,
+    enabled: shapesShown,
+    rearranged,
+  });
+  const { plan } = shapes;
+  // Choose by section here; changing single chords belongs on the song page.
+  const stageShapes = {
+    ...shapes,
+    step: null,
+    setSection: rearranged ? null : shapes.setSection,
+    customised: !!shapes.undo && shapes.customised,
+    canReset: false,
+  };
   const sectionNotes = useMemo(
     () =>
       play.on && play.notes === "chart"
@@ -102,13 +129,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
     [play, song?.parsed_content, plan],
   );
   const { parts } = useEgParts(song);
-  const slotKey = slot ? slotDisplay(slot) : {};
-  const leads = useChartLeads(song, parts, {
-    semitones: (slotKey.shapeSemitones || 0) + (slotKey.capo || 0),
-    displayKey: slotKey.displayKey,
-    capo: slotKey.capo,
-    playable: false,
-  });
+  const leads = useChartLeads(song, parts, { semitones, displayKey, capo, playable: false });
 
   // Keep the screen awake for the whole set; hide floating app chrome.
   useWakeLock(true);
@@ -150,8 +171,25 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
     [playable.length],
   );
 
-  const onNext = useCallback(() => goTo(index + 1), [goTo, index]);
-  const onPrev = useCallback(() => goTo(index - 1), [goTo, index]);
+  // Recordings. Changing song while one plays carries on with the next one's.
+  const [audioOpen, setAudioOpen] = useState(practice);
+  const [playOn, setPlayOn] = useLocalStorage("cv-set-play-on", false);
+  const audio = useSongAudio(audioOpen ? song?.id : null, displayKey, {
+    visit: slot?.id,
+    follow: true,
+    onEnded: () => {
+      if (!playOn || index >= playable.length - 1) return;
+      audio.carryOn();
+      goTo(index + 1);
+    },
+  });
+  const moveTo = (next) => {
+    if (next < 0 || next >= playable.length || next === index) return;
+    if (audio.player.playing) audio.carryOn();
+    goTo(next);
+  };
+  const onNext = () => moveTo(index + 1);
+  const onPrev = () => moveTo(index - 1);
   const toggleScroll = useCallback(() => {
     if (bpmSync) recomputeBpmSpeed();
     setScrolling((s) => !s);
@@ -178,7 +216,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
     });
     if (top == null) {
       landAtEndRef.current = dir < 0 && index > 0;
-      goTo(index + dir);
+      moveTo(index + dir);
       return;
     }
     const jump =
@@ -214,8 +252,9 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
     el?.scrollTo({ top: landAtEndRef.current ? Math.max(0, chartEnd() - el.clientHeight) : 0 });
     landAtEndRef.current = false;
     setScrolling(false);
-    supabaseSongOps.markPlayed(songId).catch(() => {});
-  }, [index, songId, pager]);
+    // Practising a song isn't playing it.
+    if (!practice) supabaseSongOps.markPlayed(songId).catch(() => {});
+  }, [index, songId, pager, practice]);
 
   // Auto-scroll the content container.
   useEffect(() => {
@@ -255,7 +294,6 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
   };
 
   if (!song) return null;
-  const { displayKey, capo, shapeSemitones, shapeKey } = slotDisplay(slot);
   const capoHint =
     displayKey && capo > 0 ? getCapoDisplay(displayKey, capo) : null;
 
@@ -275,18 +313,32 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
         <span className='text-xs font-mono text-[var(--color-ink-muted)] tabular-nums shrink-0'>
           {index + 1}/{playable.length}
         </span>
-        <div className='min-w-0 flex-1'>
-          <div className='flex items-baseline gap-2'>
+        {/* The title opens the song list: a picker lies over it. */}
+        <div className='relative min-w-0 flex-1 rounded focus-within:ring-2 focus-within:ring-[var(--color-accent)]'>
+          <div className='flex items-center gap-1'>
             <h2 className='font-mono text-sm font-bold text-[var(--color-ink)] truncate'>
               {song.title}
             </h2>
-            {displayKey && (
-              <Badge variant='key'>
-                {displayKey}
-                {capo > 0 ? ` · capo ${capo}` : ""}
-              </Badge>
-            )}
+            <ChevronDown size={14} className='shrink-0 text-[var(--color-ink-soft)]' />
           </div>
+          <select
+            aria-label='Go to song'
+            value={index}
+            onChange={(e) => {
+              moveTo(Number(e.target.value));
+              e.target.blur(); // or a page pedal would change it
+            }}
+            className='absolute inset-0 w-full h-full opacity-0 cursor-pointer'
+          >
+            {playable.map((s, i) => {
+              const { displayKey: inKey } = slotDisplay(s, tried[s.id]);
+              return (
+                <option key={s.id} value={i}>
+                  {i + 1}. {s.song.title}{inKey ? ` (${inKey})` : ""}
+                </option>
+              );
+            })}
+          </select>
           {song.artist && (
             <p className='text-[10px] text-[var(--color-ink-muted)] truncate'>
               {song.artist}
@@ -374,6 +426,80 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
         </Button>
       </div>
 
+      {/* ── Key, notes, recording ───────────────────────────────── */}
+      <div className='flex flex-wrap items-center gap-x-2 sm:gap-x-4 gap-y-2 px-3 sm:px-4 py-1.5 border-b border-[var(--color-border)] shrink-0 safe-x'>
+        {keys.length > 0 ? (
+          <div className='flex items-center gap-1' role='group' aria-label='Key'>
+            <span className='hidden sm:inline text-sm text-[var(--color-ink-soft)] mr-1'>Key</span>
+            <Button variant='secondary' size='icon-sm' hitArea aria-label='Key down' onClick={() => stepKey(-1)}>
+              −
+            </Button>
+            <select
+              aria-label='Key'
+              value={displayKey}
+              onChange={(e) => {
+                tryKey(e.target.value);
+                e.target.blur();
+              }}
+              className={`${SELECT} font-semibold`}
+            >
+              {keys.map((key) => (
+                <option key={key} value={key}>
+                  {key}
+                </option>
+              ))}
+            </select>
+            <Button variant='secondary' size='icon-sm' hitArea aria-label='Key up' onClick={() => stepKey(1)}>
+              +
+            </Button>
+          </div>
+        ) : (
+          <span className='text-sm text-[var(--color-ink-soft)]'>
+            {displayKey ? `Key ${displayKey}` : "No key set"}
+          </span>
+        )}
+        <label className='flex items-center gap-2 text-sm text-[var(--color-ink-soft)]'>
+          <span className='hidden sm:inline'>Notes</span>
+          <select
+            aria-label='Notes to show'
+            value={play.on ? play.style : "off"}
+            onChange={(e) => {
+              const style = e.target.value;
+              setPlay(style === "off" ? { on: false } : { on: true, shapes: true, style });
+              e.target.blur();
+            }}
+            className={SELECT}
+          >
+            <option value='off'>Chords only</option>
+            {STYLES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button
+          variant={audioOpen ? "primary" : "secondary"}
+          size='md'
+          className='px-2.5 sm:px-3 ml-auto'
+          aria-pressed={audioOpen}
+          onClick={() => setAudioOpen((o) => !o)}
+        >
+          <Headphones size={14} className='hidden sm:block' /> Audio
+        </Button>
+        {tried[slot.id] && (
+          <div className='w-full flex flex-wrap items-center gap-2 text-xs text-[var(--color-ink-soft)]'>
+            Trying {displayKey}. The setlist says {slotDisplay(slot).displayKey}.
+            <Button variant='secondary' size='sm' loading={savingKey} onClick={saveKey}>
+              Save {displayKey} to the setlist
+            </Button>
+            <Button variant='ghost' size='sm' onClick={() => tryKey(slotDisplay(slot).displayKey)}>
+              Back to {slotDisplay(slot).displayKey}
+            </Button>
+          </div>
+        )}
+      </div>
+
       {capoHint && (
         <div className='px-4 py-1 text-[10px] text-[var(--color-ink-muted)] font-mono border-b border-[var(--color-border)] shrink-0 safe-x'>
           {capoHint}
@@ -394,6 +520,8 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
             nashville={nashville}
             sectionNotes={sectionNotes}
             sectionLeads={play.leads ? leads : null}
+            voicings={shapesShown}
+            shapes={stageShapes}
           />
           </div>
           {/* tail space so the last lines can scroll up into view */}
@@ -405,11 +533,7 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
           <EgStagePanel
             key={slot.id}
             song={song}
-            semitones={
-              displayKey && song.original_key
-                ? semitonesFromKeyToKey(song.original_key, displayKey)
-                : 0
-            }
+            semitones={semitones}
             displayKey={displayKey}
             assignedPart={assignedPart}
             bpm={song.bpm}
@@ -417,6 +541,17 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
         </aside>
       )}
       </div>
+
+      {audioOpen && (
+        <SetAudioBar
+          key={slot.id}
+          song={song}
+          songKey={displayKey}
+          audio={audio}
+          playOn={playOn}
+          onPlayOnChange={setPlayOn}
+        />
+      )}
 
       {/* ── Bottom control bar ──────────────────────────────────── */}
       <div
@@ -451,7 +586,8 @@ export default function SetlistPerformer({ setlist, slots, onClose }) {
                 aria-pressed={scrolling}
                 onClick={toggleScroll}
               >
-                {scrolling ? <Pause size={14} /> : <Play size={14} />}
+                {/* Beside the recording's own play button, a second one would confuse. */}
+                {scrolling ? <Pause size={14} /> : audioOpen ? <ChevronsDown size={14} /> : <Play size={14} />}
               </Button>
             </Tooltip>
             <Tooltip

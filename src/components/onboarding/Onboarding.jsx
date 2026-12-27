@@ -74,7 +74,7 @@ const STEPS = [
     icon: ListMusic,
     title: "Setlists",
     to: "/setlists",
-    body: "Group songs for a service or event, drag to reorder, and set a per-song key. Hit Perform for a clean full-screen flow you swipe through live.",
+    body: "Group songs for a service or event, drag to reorder, and set a per-song key. Press Practice to go through the songs with their recordings in the setlist's keys, or Perform for a clean full-screen view live.",
   },
   {
     icon: Lightbulb,

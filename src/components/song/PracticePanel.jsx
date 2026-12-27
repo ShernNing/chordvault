@@ -1,15 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ExternalLink, Trash2, Upload } from "lucide-react";
-import {
-  cleanUrl,
-  keepAudio,
-  loadPracticeAudio,
-  removePracticeAudio,
-  savePracticeAudio,
-} from "../../lib/practice";
-import { decodeAudio, keyMove, keysOfRecording } from "../../lib/leadLine";
-import { keyChoices, movedKey, shiftFor } from "../../lib/shift";
-import { useRecordingPlayer } from "../../lib/useRecordingPlayer";
+import { cleanUrl } from "../../lib/practice";
+import { keyMove } from "../../lib/leadLine";
+import { keyChoices, movedKey } from "../../lib/shift";
+import { useSongAudio } from "../../lib/useSongAudio";
 import { useLocalStorage, useOnlineStatus } from "../../lib/hooks";
 import { useToast } from "../../lib/toast";
 import { youTubeId } from "../../lib/youtube";
@@ -19,8 +13,6 @@ import { Segmented } from "../ui/Menu";
 import GetYouTubeAudio from "./GetYouTubeAudio";
 import RecordingPlayer, { OriginalKey, PlayInSelect, SemitoneStepper } from "./RecordingPlayer";
 import YouTubePractice from "./YouTubePractice";
-
-const UNTUNED = { key: null, match: false, shift: 0 };
 
 /**
  * Reference link, plus a local audio player: slow it down, loop a section (speeding
@@ -34,95 +26,26 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
   const [linkText, setLinkText] = useState(song.reference_url || "");
   const [savingLink, setSavingLink] = useState(false);
 
-  const [track, setTrack] = useState(null); // { blob, name }
-  const [checked, setChecked] = useState(false); // looked for saved audio yet?
+  const audio = useSongAudio(songId, songKey);
+  const { track, checked, unheard, tune, setTune, player, move: heardMove } = audio;
   const [watching, setWatching] = useState(false); // the video, when there is audio too
   const [replacing, setReplacing] = useState(null); // answers "replace the saved audio?"
   const [hasHelper] = useHelperEnabled();
   const online = useOnlineStatus();
   const videoId = online ? youTubeId(link) : null;
   const showVideo = !!videoId && checked && (watching || !track);
-  // Key of the recording (heard, or corrected by hand), and whether to match the
-  // chart or move by a fixed amount. Kept with the audio, on this device.
-  const [tune, setTune] = useLocalStorage(`cv-practice-key-${songId}`, UNTUNED);
   const [loops, setLoops] = useLocalStorage(`cv-loops-${songId}`, []);
-  const [unheard, setUnheard] = useState(false); // its key couldn't be worked out
-  const move = shiftFor(tune, songKey);
-  const player = useRecordingPlayer(track?.blob ?? null, move, {
-    onShiftError: () => {
-      toast.error("Couldn't change the key of this recording on this device");
-      setTune((t) => ({ ...t, match: false, shift: 0 }));
-    },
-  });
 
-  useEffect(() => {
-    let alive = true;
-    loadPracticeAudio(songId)
-      .then((saved) => alive && saved && setTrack({ blob: saved.blob, name: saved.name }))
-      .catch(() => {}) // storage blocked: the picker still works
-      .finally(() => alive && setChecked(true));
-    return () => {
-      alive = false;
-    };
-  }, [songId]);
-
-  useEffect(() => {
-    if (player.error) toast.error("This browser can't play that file");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player.error]);
-
-  // Work out the recording's key once per file, unless it is too long to change.
-  useEffect(() => {
-    if (!track || !player.loaded || player.tooLong || tune.key) return undefined;
-    let alive = true;
-    (async () => {
-      const { samples, sampleRate } = await decodeAudio(track.blob);
-      const [best] = await keysOfRecording(samples, sampleRate, songKey);
-      if (!alive) return;
-      if (best) setTune((t) => ({ ...t, key: t.key || best.key }));
-      else setUnheard(true);
-    })().catch(() => alive && setUnheard(true)); // it can still be chosen by hand
-    return () => {
-      alive = false;
-    };
-    // songKey only breaks ties, so changing key must not listen again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track, player.loaded, player.tooLong, tune.key]);
-
-  const openFile = (file) => {
-    setUnheard(false);
-    setTune((t) => ({ ...t, key: null, shift: 0 }));
-    setTrack({ blob: file, name: file.name });
-    setWatching(false);
-  };
-  const pickFile = async (file) => {
-    if (!file) return;
-    openFile(file);
-    try {
-      await savePracticeAudio(songId, file);
-    } catch {
-      toast.info("Loaded for now, but this device has no room to keep it");
-    }
+  const pickFile = (file) => {
+    if (file) setWatching(false);
+    audio.pickFile(file);
   };
   const keepFetched = async (file) => {
     const confirm = () => new Promise((answer) => setReplacing(() => answer));
-    try {
-      if (!(await keepAudio(songId, file, { confirm }))) return;
-    } catch {
-      toast.info("Loaded for now, but this device has no room to keep it");
-    } finally {
-      setReplacing(null);
-    }
-    openFile(file);
+    if (await audio.keepFetched(file, confirm).finally(() => setReplacing(null)))
+      setWatching(false);
   };
 
-  const startOver = () => {
-    setUnheard(false);
-    setTune(UNTUNED);
-    player.reload();
-  };
-
-  const heardMove = player.tooLong ? 0 : move;
   const chartMove = songKey && tune.key ? keyMove(tune.key, songKey) : null;
   const keys = keyChoices(/m$/.test(songKey || tune.key || "")).map((key) => ({ key, label: key }));
   const inList = (key) => keys.find((k) => keyMove(k.key, key) === 0)?.key ?? null;
@@ -236,11 +159,7 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
             size='icon-sm'
             aria-label='Remove audio from this device'
             title='Remove audio from this device'
-            onClick={() => {
-              setTrack(null);
-              setTune(UNTUNED);
-              removePracticeAudio(songId).catch(() => {});
-            }}
+            onClick={audio.forget}
           >
             <Trash2 size={12} />
           </Button>
@@ -285,7 +204,7 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
             choices={keys}
             unheard={unheard}
             onCorrect={(key) => setTune((t) => ({ ...t, key }))}
-            onRefresh={startOver}
+            onRefresh={audio.startOver}
           >
             <PlayInSelect
               value={tune.key ? inList(movedKey(tune.key, heardMove)) : null}
@@ -304,7 +223,7 @@ export default function PracticePanel({ song, songKey = null, onSaveReference })
                   { id: "as", label: `Original, ${tune.key}` },
                   ...(chartMove ? [{ id: "chart", label: `Like the chart, ${songKey}` }] : []),
                 ]}
-                value={move === 0 ? "as" : tune.match || move === chartMove ? "chart" : null}
+                value={heardMove === 0 ? "as" : tune.match || heardMove === chartMove ? "chart" : null}
                 onChange={(v) => hearIn(0, v === "chart")}
               />
             )}

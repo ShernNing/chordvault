@@ -15,8 +15,11 @@ const EMPTY = { state: null, past: [], moved: [] }
  *
  * With `onSave` (someone who can edit the song) changes wait for save(), which
  * stores them for the team. Without it they are kept on this device at once.
+ *
+ * `rearranged`: the song's sections are in another order than it is written in.
+ * Hand-picked shapes are filed by line, so they don't apply and nothing may be saved.
  */
-export function useSongShapes({ song, semitones = 0, targetKey = null, style, enabled = true, onSave = null }) {
+export function useSongShapes({ song, semitones = 0, targetKey = null, style, enabled = true, onSave = null, rearranged = false }) {
   const [own, setOwn] = useOwnShapes(song?.id)
   // One draft per style and key, so looking at another style loses nothing.
   const [drafts, setDrafts] = useState({})
@@ -26,7 +29,10 @@ export function useSongShapes({ song, semitones = 0, targetKey = null, style, en
   const key = targetKey || song?.original_key || null
 
   const store = useMemo(() => mergeStores(song?.inline_voicings, own), [song?.inline_voicings, own])
-  const saved = useMemo(() => readShapes(store, style, semitones), [store, style, semitones])
+  const saved = useMemo(() => {
+    const all = readShapes(store, style, semitones)
+    return rearranged ? { ...all, picks: {} } : all
+  }, [store, style, semitones, rearranged])
   const state = (onSave && draft.state) || saved
 
   const content = useMemo(
@@ -45,7 +51,7 @@ export function useSongShapes({ song, semitones = 0, targetKey = null, style, en
     if (!onSave) setOwn(writeOwn(own, style, semitones, next, song?.inline_voicings))
   }
   const change = (next) => {
-    if (next === state) return
+    if (next === state || rearranged) return
     put(next, [...draft.past, state].slice(-30), movedChords(voiced, voice(next)))
   }
 

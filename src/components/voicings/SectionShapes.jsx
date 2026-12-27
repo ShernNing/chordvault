@@ -5,7 +5,8 @@ import { STYLES, planKey } from '../../lib/voicings/worship'
 
 /**
  * Under a section heading: its play style, and arrows through complete sets of
- * shapes that already connect. `section` is one of shapes.voiced.
+ * shapes that already connect. `section` is one of shapes.voiced. Nothing is
+ * shown when `shapes` can't be changed (no setSection).
  */
 export default function SectionShapes({ section, shapes }) {
   const { label, style, area } = section
@@ -14,7 +15,7 @@ export default function SectionShapes({ section, shapes }) {
     () => sectionSets(label, chords.split('|'), { style, key: shapes.songKey, plan: { [planKey(label)]: { style } } }),
     [label, chords, style, shapes.songKey],
   )
-  if (!sets.length) return null
+  if (!sets.length || !shapes.setSection) return null
 
   const picked = section.items.some((i) => i.picked)
   const at = Math.max(0, sets.findIndex((s) => s.area === area))

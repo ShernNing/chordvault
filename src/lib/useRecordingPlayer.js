@@ -9,8 +9,9 @@ export const loopReady = (loop) => loop.a != null && loop.b != null && loop.b - 
 /**
  * One recording (`blob`, or null) heard `semitones` away from its own key.
  * `onShiftError` runs when this device can't change its key; it plays on as it was.
+ * `onEnded` runs at the end of the recording, unless a loop goes round again.
  */
-export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
+export function useRecordingPlayer(blob, semitones = 0, { onShiftError, onEnded } = {}) {
   const engineRef = useRef(null)
   const [attempt, setAttempt] = useState(0) // goes up to load the same recording again
   const [ready, setReady] = useState(null) // the { blob, attempt } that loaded
@@ -26,7 +27,7 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
 
   // The frame loop and the engine's callbacks outlive a render.
   const live = useRef({})
-  live.current = { loop, faster, onShiftError }
+  live.current = { loop, faster, onShiftError, onEnded }
   const roundRef = useRef(0)
 
   // One more time round: maybe a little faster.
@@ -45,7 +46,10 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError } = {}) {
       onEnded: () => {
         // A loop ending exactly at the end of the file.
         const { loop } = live.current
-        if (!loopReady(loop)) return
+        if (!loopReady(loop)) {
+          live.current.onEnded?.()
+          return
+        }
         nextRound()
         engine.seek(loop.a)
         engine.play().catch(() => {})

@@ -213,6 +213,9 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Per-slot arrangement: reorder, repeat or cut sections for one setlist without changing the song
 - Segment dividers (e.g. "Communion"), optionally forcing a new PDF page
 - Perform mode: full-screen, auto-scroll, metronome in 4/4, 3/4 or 6/8, and a page-turner pedal that scrolls the chart, then changes song at the end
+- Practice mode: the same screen with each song's saved recording, always moved to
+  the setlist's key. Next carries on playing. Try another key and save it to the
+  setlist, or pick a play style to show in the chart
 - Electric parts beside the chart in Perform, players assigned to parts, and a
   PDF of one part for the whole set
 - Export to PDF: songs are packed onto A4 pages (half-width columns where they
