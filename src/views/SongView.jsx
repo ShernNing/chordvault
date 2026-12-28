@@ -1,8 +1,7 @@
 import React, { useState, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft,
   Edit3,
   Save,
   X,
@@ -39,6 +38,7 @@ import {
 } from "../lib/hooks";
 import { serializeParsedContent } from "../lib/serializeContent";
 import { slotTranspose } from "../lib/slotLink";
+import { BackLink } from "../lib/BackLink";
 import {
   transposeKey,
   getCapoShapeKey,
@@ -73,12 +73,14 @@ import {
   SongViewSkeleton,
   Select,
 } from "../components/ui";
-import { Menu, MenuGroup, MenuItem, Segmented } from "../components/ui/Menu";
+import { Menu, MenuGroup, MenuItem } from "../components/ui/Menu";
 import { createSongShare, shareUrl } from "../lib/shares";
 import SongRenderer, {
   PrintableSongSheet,
 } from "../components/song/SongRenderer";
 import TransposeControls from "../components/song/TransposeControls";
+import ColumnPicker from "../components/song/ColumnPicker";
+import { askedColumns, flowColumnsThatFit, MOST_COLUMNS } from "../lib/stageColumns";
 import PerformBar from "../components/song/PerformBar";
 import ChordPlayer from "../components/song/ChordPlayer";
 import VocalRangeHelper from "../components/song/VocalRangeHelper";
@@ -128,6 +130,7 @@ export default function SongView() {
     : savedTranspose;
   const setTranspose = fromSetlist ? setVisitTranspose : setSavedTranspose;
   const [twoColumn, setTwoColumn] = useLocalStorage(`cv-2col-${id}`, "auto");
+  const [columnRoom, setColumnRoom] = useState(1); // how many fit
   const [nashville, setNashville] = useLocalStorage("cv-nashville", false);
   const [play, setPlay] = usePlayStyle();
   const [bpm, setBpm] = useSongBpm(song, canEdit, (e) =>
@@ -524,12 +527,21 @@ export default function SongView() {
         showPerform && stageEg ? "pb-[40vh] sm:pb-0 sm:pr-[380px]" : ""
       }`}
     >
-      <Link
-        to='/'
-        className='no-print inline-flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] transition-colors'
-      >
-        <ArrowLeft size={14} /> Library
-      </Link>
+      <div className='no-print flex items-center justify-between gap-4'>
+        <BackLink
+          fallback='/'
+          className='inline-flex items-center gap-1.5 text-sm text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] transition-colors'
+        />
+        {/* Taller than the link: the margin keeps it from making the row so. */}
+        <div className='-my-2'>
+          <ColumnPicker
+            auto
+            value={askedColumns(twoColumn)}
+            onChange={setTwoColumn}
+            room={columnRoom}
+          />
+        </div>
+      </div>
 
       {/* ── Song Header ───────────────────────────────────────────── */}
       <div className='flex flex-wrap items-start justify-between gap-x-4 gap-y-3'>
@@ -614,7 +626,7 @@ export default function SongView() {
           >
             <MenuGroup label='Rehearse'>
               <MenuItem icon={Type} onSelect={() => setShowFontPanel((p) => !p)}>
-                Text size and layout
+                Text size and font
               </MenuItem>
               <MenuItem icon={Mic} onSelect={() => setShowRangePanel(true)}>
                 Find my singing key
@@ -765,20 +777,6 @@ export default function SongView() {
       {showFontPanel && (
         <div className='no-print flex flex-wrap items-center gap-4 px-3 py-2.5 bg-[var(--color-bg-warm)] border border-[var(--color-border)] rounded-lg'>
           <div className='flex items-center gap-2'>
-            <span className='text-sm text-[var(--color-ink-soft)]'>Columns</span>
-            <Segmented
-              label='Columns'
-              options={[
-                { id: "auto", label: "Auto" },
-                { id: false, label: "One" },
-                { id: true, label: "Two" },
-                { id: 3, label: "Three" },
-              ]}
-              value={twoColumn}
-              onChange={setTwoColumn}
-            />
-          </div>
-          <div className='flex items-center gap-2'>
             <span className='text-sm text-[var(--color-ink-soft)]'>Font</span>
             <Select
               className='w-44 h-7 text-xs'
@@ -862,7 +860,8 @@ export default function SongView() {
         song={song}
         semitones={shapeSemitones}
         targetKey={shapeKey}
-        twoColumn={twoColumn}
+        askedFor={askedColumns(twoColumn)}
+        onRoom={setColumnRoom}
         printRef={printRef}
         fontSize={fontSize}
         onLineTypeOverride={canEdit ? handleLineTypeOverride : null}
@@ -1316,13 +1315,14 @@ function EditSongModal({ song, onSave, onClose }) {
 // ─── ChordSheetPage ────────────────────────────────────────────────────────
 // The chord sheet. On "auto" it goes to two columns when the song would not fit
 // one printed page in one column.
-// twoColumn: 'auto' | true | false | 3
+// askedFor: 'auto' | 1 to 4. onRoom(n) says how many would fit.
 
 function ChordSheetPage({
   song,
   semitones,
   targetKey,
-  twoColumn,
+  askedFor,
+  onRoom,
   printRef,
   fontSize = 14,
   onLineTypeOverride,
@@ -1349,17 +1349,37 @@ function ChordSheetPage({
     setIsOverflowing(h > A4_CONTENT_HEIGHT);
   }, [song.parsed_content, semitones, fontSize]);
 
-  const columns =
-    twoColumn === 3 ? 3 : twoColumn === true || (twoColumn === "auto" && isOverflowing) ? 2 : 1;
+  const columns = askedFor === "auto" ? (isOverflowing ? 2 : 1) : askedFor;
+
+  // Room for columns with the chart at its widest, whatever width it has now.
+  const widestRef = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const widest = widestRef.current;
+    const sheet = chartRef.current;
+    const row = widest.nextElementSibling;
+    const measure = () => {
+      const { paddingLeft, paddingRight } = getComputedStyle(sheet);
+      const inner = sheet.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      onRoom(flowColumnsThatFit(widest.offsetWidth - (row.offsetWidth - inner)));
+    };
+    const observer = new ResizeObserver(measure);
+    [widest, row, sheet].forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [onRoom]);
+
+  // Three and four columns spread past the page's usual width, still centered.
+  const spread = (n) =>
+    !canSpread || n < 3
+      ? ""
+      : n === 3
+        ? "lg:mx-[calc(50%-min(50vw-1rem,48rem))]"
+        : "lg:mx-[calc(50%-min(50vw-1rem,60rem))]";
 
   return (
-    // On phones the list goes out to the edge of the screen, to leave the chart its width.
-    // Three columns spread past the page's usual width, up to 96rem, still centered.
-    <div
-      className={`flex gap-1 sm:gap-3 -ml-4 sm:ml-0 ${
-        columns === 3 && canSpread ? "lg:mx-[calc(50%-min(50vw-1rem,48rem))]" : ""
-      }`}
-    >
+    <div className='min-w-0'>
+    <div ref={widestRef} aria-hidden='true' className={spread(MOST_COLUMNS)} />
+    {/* On phones the list goes out to the edge of the screen, to leave the chart its width. */}
+    <div className={`flex gap-1 sm:gap-3 -ml-4 sm:ml-0 ${spread(columns)}`}>
     <SectionRail
       key={song.id}
       content={song.parsed_content}
@@ -1412,6 +1432,7 @@ function ChordSheetPage({
           />
         </div>
       </div>
+    </div>
     </div>
     </div>
   );

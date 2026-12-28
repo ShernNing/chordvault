@@ -132,7 +132,7 @@ export default function SectionRail({ content, scrollRef = null, chartRef, colum
     });
   };
 
-  // Changing between one and two columns moves everything: stay with the same section.
+  // Changing the number of columns moves everything: stay with the same section.
   const place = useRef({ columns, go: null, at: 0 });
   useEffect(() => {
     place.current.go = go;

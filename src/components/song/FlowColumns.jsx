@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { COLUMN_GAP } from "../../lib/stageColumns";
+import { COLUMN_GAP, FLOW_NARROWEST } from "../../lib/stageColumns";
 import ColumnTurns from "./ColumnTurns";
 
 /**
@@ -38,7 +38,7 @@ export default function FlowColumns({ count, children }) {
   return (
     <div className='relative'>
       <ColumnTurns turns={turns} />
-      <div ref={ref} style={{ columns: `${count} 15rem`, columnGap: COLUMN_GAP }}>
+      <div ref={ref} style={{ columns: `${count} ${FLOW_NARROWEST}px`, columnGap: COLUMN_GAP }}>
         {children}
       </div>
     </div>

@@ -4,7 +4,6 @@ import { flushSync } from "react-dom";
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence, ease } from "../lib/motion";
 import {
-  ArrowLeft,
   GripVertical,
   Plus,
   X,
@@ -62,6 +61,8 @@ import { packPages } from "../lib/pdfPacking";
 import { measureSetlistItems } from "../lib/printMeasure";
 import { numberSlots } from "../lib/setlistSegments";
 import { slotSongPath } from "../lib/slotLink";
+import { BackLink } from "../lib/BackLink";
+import { useHistoryOverlay } from "../lib/useHistoryOverlay";
 import { Menu, MenuGroup, MenuItem } from "../components/ui/Menu";
 import ArrangementEditor from "../components/song/ArrangementEditor";
 import { arrangeSlot, packPlan, planText, unpackPlan } from "../lib/arrangement";
@@ -103,8 +104,8 @@ export default function SetlistView() {
   const [exporting, setExporting] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
   const [addPanelOpen, setAddPanelOpen] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [stage, setStage] = useState(null); // "perform" | "practice"
+  // "perform" | "practice" | "preview"
+  const { overlay, openOverlay, closeOverlay } = useHistoryOverlay();
   const [egPanelOpen, setEgPanelOpen] = useState(false);
   const [durations, setDurations] = useState({});
   const [sharing, setSharing] = useState(false);
@@ -435,12 +436,11 @@ export default function SetlistView() {
     <div className='max-w-5xl mx-auto space-y-4'>
       {/* Breadcrumb */}
       <div className='flex items-center gap-2'>
-        <Link
-          to='/setlists'
+        <BackLink
+          fallback='/setlists'
+          iconSize={12}
           className='flex items-center gap-1 text-xs text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] transition-colors'
-        >
-          <ArrowLeft size={12} /> Setlists
-        </Link>
+        />
       </div>
 
       {/* Header */}
@@ -491,7 +491,7 @@ export default function SetlistView() {
             variant='primary'
             size='lg'
             className='px-4'
-            onClick={() => setStage("perform")}
+            onClick={() => openOverlay("perform")}
             disabled={slots.length === 0}
           >
             <PlayCircle size={16} /> Perform
@@ -500,7 +500,7 @@ export default function SetlistView() {
             variant='secondary'
             size='lg'
             className='px-4'
-            onClick={() => setStage("practice")}
+            onClick={() => openOverlay("practice")}
             disabled={slots.length === 0}
           >
             <Headphones size={16} /> Practice
@@ -542,7 +542,7 @@ export default function SetlistView() {
               <MenuItem icon={Plus} onSelect={handleAddDivider}>
                 Add segment
               </MenuItem>
-              <MenuItem icon={Eye} disabled={slots.length === 0} onSelect={() => setPreviewOpen(true)}>
+              <MenuItem icon={Eye} disabled={slots.length === 0} onSelect={() => openOverlay("preview")}>
                 Edit full setlist
               </MenuItem>
             </MenuGroup>
@@ -797,11 +797,11 @@ export default function SetlistView() {
         />
       )}
 
-      {previewOpen && (
+      {overlay === "preview" && (
         <SetlistFullEditor
           setlist={setlist}
           slots={slots}
-          onClose={() => setPreviewOpen(false)}
+          onClose={closeOverlay}
           onReorder={reorder}
           handleExportPDF={handleExportPDF}
           handleExportDocx={handleExportDocx}
@@ -810,13 +810,13 @@ export default function SetlistView() {
         />
       )}
 
-      {stage && (
+      {(overlay === "perform" || overlay === "practice") && (
         <SetlistPerformer
           setlist={setlist}
           slots={slots}
-          practice={stage === "practice"}
+          practice={overlay === "practice"}
           onSaveKey={(slotId, chosen_key) => handleUpdateSlot(slotId, { chosen_key })}
-          onClose={() => setStage(null)}
+          onClose={closeOverlay}
         />
       )}
     </div>

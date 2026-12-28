@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  columnsThatFit, columnTurns, createRowPager, lastPage, layoutColumns, readAt, readingLength, rowOn, rowWith, scrollFor, turnPage,
+  askedColumns, columnsThatFit, columnTurns, createRowPager, flowColumnsThatFit, lastPage, layoutColumns, readAt, readingLength, rowOn, rowWith, scrollFor, turnPage,
 } from './stageColumns'
 
 const head = (height = 40) => ({ height, head: true })
@@ -47,15 +47,30 @@ describe('three columns on stage', () => {
     const { rows } = layoutColumns([head(), ...lines(20)], 540, 3)
     expect(rows.map((r) => r.columns)).toEqual([[500, 500, 500], [200, 200, 100]])
   })
+  it('does the same with four', () => {
+    const { rows } = layoutColumns([head(), ...lines(8)], 600, 4)
+    expect(rows.map((r) => r.columns)).toEqual([[200, 200, 200, 200]])
+  })
 })
 
 describe('how many columns there is room for', () => {
   it('goes by the width of the chart', () => {
-    expect([500, 700, 1000].map((width) => columnsThatFit(width, 14))).toEqual([1, 2, 3])
+    expect([500, 700, 1000, 1200].map((width) => columnsThatFit(width, 14))).toEqual([1, 2, 3, 4])
   })
   it('gives up the third when the text is big', () => {
     expect(columnsThatFit(1000, 22)).toBe(2)
     expect(columnsThatFit(1500, 22)).toBe(3)
+    expect(columnsThatFit(1800, 22)).toBe(4)
+  })
+  it('on the song page is what the browser would lay out, up to four', () => {
+    // n columns of 240 with gaps of 40 between them
+    expect([200, 519, 520, 799, 800, 1079, 1080, 5000].map(flowColumnsThatFit)).toEqual([1, 1, 2, 2, 3, 3, 4, 4])
+  })
+})
+
+describe('the saved choice of columns', () => {
+  it('reads the old on/off values as two and one', () => {
+    expect(['auto', true, false, 1, 3, 4].map(askedColumns)).toEqual(['auto', 2, 1, 1, 3, 4])
   })
 })
 
@@ -82,7 +97,7 @@ const songs = (count = 300) => {
     const units = Array.from({ length: 1 + Math.floor(random() * 40) }, () => ({
       height: Math.round(30 + random() * (run % 4 ? 250 : 900)), head: random() < 0.2,
     }))
-    const count = 2 + (run % 2)
+    const count = 2 + (run % 3)
     return { units, view, count, ...layoutColumns(units, view, count) }
   })
 }

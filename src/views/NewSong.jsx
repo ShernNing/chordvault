@@ -224,7 +224,8 @@ export default function NewSong() {
       );
       if (wasEmpty) toast.celebrate();
       toast.success(`Saved "${title.trim()}"`);
-      navigate(`/songs/${song.id}`);
+      // Replaces the form, so going back returns to where adding began.
+      navigate(`/songs/${song.id}`, { replace: true });
     } catch (e) {
       setError(e.message);
       setSaving(false);
@@ -271,7 +272,7 @@ export default function NewSong() {
           parsed_content: parsed.parsed_content,
           tags,
         });
-        navigate(`/songs/${conflict.existingSong.id}`);
+        navigate(`/songs/${conflict.existingSong.id}`, { replace: true });
       } else if (conflict.resolution === "keep-both") {
         const { song } = await createSong(
           incRaw,
@@ -280,7 +281,7 @@ export default function NewSong() {
           tags,
         );
         await applyExistingEdits();
-        navigate(`/songs/${song.id}`);
+        navigate(`/songs/${song.id}`, { replace: true });
       } else {
         // skip, still save any existing edits
         await applyExistingEdits();

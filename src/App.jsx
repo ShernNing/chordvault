@@ -6,6 +6,7 @@ import { ToastProvider } from './lib/toast'
 import { AuthProvider } from './lib/AuthContext'
 import AppShell from './components/layout/AppShell'
 import ScrollRestoration from './lib/ScrollRestoration'
+import { NavOrigins } from './lib/BackLink'
 import ErrorBoundary from './components/ErrorBoundary'
 
 const Dashboard = lazy(() => import('./views/Dashboard'))
@@ -70,9 +71,11 @@ export default function App() {
         <ToastProvider>
           <BrowserRouter>
             <ScrollRestoration />
-            <AppShell>
-              <AnimatedRoutes />
-            </AppShell>
+            <NavOrigins>
+              <AppShell>
+                <AnimatedRoutes />
+              </AppShell>
+            </NavOrigins>
           </BrowserRouter>
         </ToastProvider>
       </AuthProvider>

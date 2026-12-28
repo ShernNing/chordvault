@@ -1,4 +1,4 @@
-// Two or three columns on stage, a section at a time: its lines go down the first, then
+// Two to four columns on stage, a section at a time: its lines go down the first, then
 // down the next, and the next section starts below them all. A section too long to show at once is
 // cut into screenfuls, so reading only ever moves down the chart.
 
@@ -15,12 +15,26 @@ const PADDING = 40 // of the chart, both sides
 const NARROWEST = 256 // a column of less is too narrow for a line
 const NARROWEST_EM = 18.5 // the same, by text size
 
+export const MOST_COLUMNS = 4
+
 /** How many columns a chart `width` px wide has room for. */
 export function columnsThatFit(width, fontSize) {
-  const wide = 3 * Math.max(NARROWEST, NARROWEST_EM * fontSize) + 2 * COLUMN_GAP + PADDING
-  if (width >= wide) return 3
+  const each = Math.max(NARROWEST, NARROWEST_EM * fontSize)
+  for (let n = MOST_COLUMNS; n > 2; n--) {
+    if (width >= n * each + (n - 1) * COLUMN_GAP + PADDING) return n
+  }
   return width >= 600 ? 2 : 1
 }
+
+export const FLOW_NARROWEST = 240 // of a column on the song page
+
+/** The same for the song page, where the browser lays the columns out (FlowColumns). */
+export const flowColumnsThatFit = (width) =>
+  Math.max(1, Math.min(MOST_COLUMNS, Math.floor((width + COLUMN_GAP) / (FLOW_NARROWEST + COLUMN_GAP))))
+
+/** A saved choice of columns: 'auto' or a number. It used to be on or off, for two. */
+export const askedColumns = (saved) =>
+  saved === 'auto' ? 'auto' : saved === true ? 2 : Number(saved) || 1
 
 const sum = (list) => list.reduce((a, b) => a + b, 0)
 

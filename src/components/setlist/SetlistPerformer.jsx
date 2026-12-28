@@ -24,6 +24,7 @@ import { useMetronome } from "../../lib/useMetronome";
 import { createPager, createScrollAccumulator } from "../../lib/autoScroll";
 import {
   ROW_MARGIN,
+  askedColumns,
   columnsThatFit,
   createRowPager,
   lastPage,
@@ -55,7 +56,7 @@ import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
 import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm, useSongMeter } from "../../lib/egHooks";
 import { Button, Tooltip } from "../ui";
-import { Segmented } from "../ui/Menu";
+import ColumnPicker from "../song/ColumnPicker";
 import PanelResizer, { PANEL_WIDTH } from "./PanelResizer";
 import SectionRail from "../song/SectionRail";
 import SetAudioBar from "./SetAudioBar";
@@ -105,8 +106,8 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
     observer.observe(el);
     return () => observer.disconnect();
   }, [fontSize]);
-  // It used to be on or off, for two. 0 is a plain chart.
-  const wanted = Math.min(wantColumns === true ? 2 : Number(wantColumns) || 1, area.room);
+  // 0 is a plain chart.
+  const wanted = Math.min(askedColumns(wantColumns), area.room);
   const columns = wanted > 1 ? wanted : 0;
   // The rows of columns: from their own top, and as scroll positions.
   const rowsRef = useRef([]);
@@ -573,21 +574,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
             ))}
           </select>
         </label>
-        {/* Phones held upright never have the room. */}
-        <div className='hidden sm:flex items-center gap-2'>
-          <span className='text-sm text-[var(--color-ink-soft)]'>Columns</span>
-          <Segmented
-            label='Columns'
-            options={[1, 2, 3].map((n) => ({
-              id: n,
-              label: n,
-              disabled: n > area.room,
-              hint: n > area.room ? "Not enough room at this text size" : undefined,
-            }))}
-            value={columns || 1}
-            onChange={setWantColumns}
-          />
-        </div>
+        <ColumnPicker value={columns || 1} onChange={setWantColumns} room={area.room} />
         <Button
           variant={audioOpen ? "primary" : "secondary"}
           size='md'
@@ -629,7 +616,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
         onJump={pager.reset}
       />
       <div ref={scrollRef} onScroll={noteHead} onWheel={pager.reset} onTouchMove={pager.reset} className={`flex-1 min-w-0 overflow-y-auto px-3 sm:px-5 pt-6 safe-x ${columns ? "" : "pb-6"}`}>
-        <div className={`${["max-w-3xl", "", "max-w-[96rem]", "max-w-[144rem]"][columns]} mx-auto`}>
+        <div className={`${["max-w-3xl", "", "max-w-[96rem]", "max-w-[144rem]", "max-w-[192rem]"][columns]} mx-auto`}>
           {/* One column sits in the middle as a block: its lines still start together. */}
           <div ref={chartRef} className={columns ? "" : "w-fit max-w-full mx-auto"}>
           <SongRenderer

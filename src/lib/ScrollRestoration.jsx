@@ -16,6 +16,7 @@ export default function ScrollRestoration() {
   const location = useLocation()
   const navType = useNavigationType() // 'POP' = back/forward, else PUSH/REPLACE
   const keyRef = useRef(location.key)
+  const overlay = location.state?.overlay
 
   // Let us drive scrolling; the browser's own restoration fights the retries.
   useEffect(() => {
@@ -34,6 +35,7 @@ export default function ScrollRestoration() {
 
   // On each navigation, restore (back/forward) or reset to top (new page).
   useEffect(() => {
+    if (overlay) return // drawn over the same page, which stays where it is
     const target = navType === 'POP' ? (positions.get(location.key) ?? 0) : 0
     if (target === 0) { window.scrollTo(0, 0); return }
 
@@ -47,7 +49,7 @@ export default function ScrollRestoration() {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [location.key, navType])
+  }, [location.key, navType, overlay])
 
   return null
 }
