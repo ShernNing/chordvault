@@ -772,6 +772,7 @@ export default function SongView() {
                 { id: "auto", label: "Auto" },
                 { id: false, label: "One" },
                 { id: true, label: "Two" },
+                { id: 3, label: "Three" },
               ]}
               value={twoColumn}
               onChange={setTwoColumn}
@@ -872,6 +873,7 @@ export default function SongView() {
         sectionNotes={sectionNotes}
         sectionLeads={play.leads ? leads : null}
         compactList={showPerform && stageEg}
+        canSpread={!guideBeside && !(showPerform && stageEg)}
       />
       </div>
 
@@ -1314,7 +1316,7 @@ function EditSongModal({ song, onSave, onClose }) {
 // ─── ChordSheetPage ────────────────────────────────────────────────────────
 // The chord sheet. On "auto" it goes to two columns when the song would not fit
 // one printed page in one column.
-// twoColumn: 'auto' | true | false
+// twoColumn: 'auto' | true | false | 3
 
 function ChordSheetPage({
   song,
@@ -1331,6 +1333,7 @@ function ChordSheetPage({
   sectionNotes = null,
   sectionLeads = null,
   compactList = false,
+  canSpread = true,
 }) {
   const measureRef = React.useRef(null);
   const chartRef = React.useRef(null);
@@ -1346,17 +1349,22 @@ function ChordSheetPage({
     setIsOverflowing(h > A4_CONTENT_HEIGHT);
   }, [song.parsed_content, semitones, fontSize]);
 
-  const effectiveTwoCol =
-    twoColumn === true || (twoColumn === "auto" && isOverflowing);
+  const columns =
+    twoColumn === 3 ? 3 : twoColumn === true || (twoColumn === "auto" && isOverflowing) ? 2 : 1;
 
   return (
     // On phones the list goes out to the edge of the screen, to leave the chart its width.
-    <div className='flex gap-1 sm:gap-3 -ml-4 sm:ml-0'>
+    // Three columns spread past the page's usual width, up to 96rem, still centered.
+    <div
+      className={`flex gap-1 sm:gap-3 -ml-4 sm:ml-0 ${
+        columns === 3 && canSpread ? "lg:mx-[calc(50%-min(50vw-1rem,48rem))]" : ""
+      }`}
+    >
     <SectionRail
       key={song.id}
       content={song.parsed_content}
       chartRef={chartRef}
-      columns={effectiveTwoCol}
+      columns={columns}
       compact={compactList}
     />
     <div
@@ -1364,11 +1372,13 @@ function ChordSheetPage({
       className='relative flex-1 min-w-0 border border-[var(--color-border)] rounded-lg bg-[var(--color-bg)] overflow-hidden'
     >
       <div ref={chartRef} className='p-4 sm:p-8'>
+        {/* One column sits in the middle as a block: its lines still start together. */}
+        <div className={columns > 1 ? "" : "w-fit max-w-full mx-auto"}>
         <SongRenderer
           parsedContent={song.parsed_content}
           semitones={semitones}
           targetKey={targetKey}
-          twoColumn={effectiveTwoCol}
+          columns={columns}
           onLineTypeOverride={onLineTypeOverride}
           onChordClick={onChordClick}
           nashville={nashville}
@@ -1377,6 +1387,7 @@ function ChordSheetPage({
           sectionNotes={sectionNotes}
           sectionLeads={sectionLeads}
         />
+        </div>
       </div>
 
       {/* Hidden single-column mirror used only to measure natural height.
@@ -1397,7 +1408,6 @@ function ChordSheetPage({
             parsedContent={song.parsed_content}
             semitones={semitones}
             targetKey={targetKey}
-            twoColumn={false}
             nashville={nashville}
           />
         </div>

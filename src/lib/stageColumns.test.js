@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  createRowPager, lastPage, layoutColumns, readAt, readingLength, rowOn, rowWith, scrollFor, turnPage,
+  columnsThatFit, columnTurns, createRowPager, lastPage, layoutColumns, readAt, readingLength, rowOn, rowWith, scrollFor, turnPage,
 } from './stageColumns'
 
 const head = (height = 40) => ({ height, head: true })
@@ -33,6 +33,46 @@ describe('two columns on stage', () => {
   })
 })
 
+describe('three columns on stage', () => {
+  it('spreads a section over all three, fullest first', () => {
+    const { places, rows } = layoutColumns([head(), ...lines(8)], 600, 3)
+    expect(places.map((p) => p.col ?? '-').join('')).toBe('-00011122')
+    expect(rows).toEqual([{ top: 0, height: 340, first: 0, columns: [300, 300, 200] }])
+  })
+  it('keeps the tallest column as short as it can be', () => {
+    const units = [90, 10, 60, 40, 80, 20].map((height) => ({ height, head: false }))
+    expect(layoutColumns(units, 600, 3).rows[0].columns).toEqual([100, 100, 100])
+  })
+  it('cuts a long section into screenfuls of three columns', () => {
+    const { rows } = layoutColumns([head(), ...lines(20)], 540, 3)
+    expect(rows.map((r) => r.columns)).toEqual([[500, 500, 500], [200, 200, 100]])
+  })
+})
+
+describe('how many columns there is room for', () => {
+  it('goes by the width of the chart', () => {
+    expect([500, 700, 1000].map((width) => columnsThatFit(width, 14))).toEqual([1, 2, 3])
+  })
+  it('gives up the third when the text is big', () => {
+    expect(columnsThatFit(1000, 22)).toBe(2)
+    expect(columnsThatFit(1500, 22)).toBe(3)
+  })
+})
+
+describe('where reading goes up to the next column', () => {
+  it('is from the foot of each column to the top of the next, below the heading', () => {
+    const units = [head(), ...lines(8)]
+    expect(columnTurns(units, layoutColumns(units, 600, 3).rows)).toEqual([
+      { after: 0, from: 340, to: 40 },
+      { after: 1, from: 340, to: 40 },
+    ])
+  })
+  it('is nowhere for a single line or a heading alone', () => {
+    const units = [head(), ...lines(1), head()]
+    expect(columnTurns(units, layoutColumns(units, 600, 3).rows)).toEqual([])
+  })
+})
+
 // Songs of every kind, for rules that must always hold.
 const songs = (count = 300) => {
   let seed = 7
@@ -42,17 +82,18 @@ const songs = (count = 300) => {
     const units = Array.from({ length: 1 + Math.floor(random() * 40) }, () => ({
       height: Math.round(30 + random() * (run % 4 ? 250 : 900)), head: random() < 0.2,
     }))
-    return { units, view, ...layoutColumns(units, view) }
+    const count = 2 + (run % 2)
+    return { units, view, count, ...layoutColumns(units, view, count) }
   })
 }
 
 describe('any song', () => {
   it('keeps every line, in reading order, without overlaps', () => {
-    for (const { units, places, rows } of songs()) {
+    for (const { units, count, places, rows } of songs()) {
       expect(places).toHaveLength(units.length)
-      const end = [0, 0]
+      const end = Array(count).fill(0)
       places.forEach((p, i) => {
-        for (const c of p.col == null ? [0, 1] : [p.col]) {
+        for (const c of p.col == null ? end.keys() : [p.col]) {
           expect(p.top).toBeGreaterThanOrEqual(end[c])
           end[c] = p.top + units[i].height
         }

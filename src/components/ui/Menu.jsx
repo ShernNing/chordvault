@@ -116,8 +116,9 @@ export function Segmented({ label, options, value, onChange, className = '' }) {
           type='button'
           aria-pressed={value === o.id}
           title={o.hint}
+          disabled={o.disabled}
           onClick={() => onChange(o.id)}
-          className={`h-7 px-2.5 rounded text-xs font-medium whitespace-nowrap transition-colors ${
+          className={`h-7 px-2.5 rounded text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
             value === o.id
               ? 'bg-[var(--color-ink)] text-[var(--color-bg)]'
               : 'text-[var(--color-ink-soft)] hover:text-[var(--color-ink)]'

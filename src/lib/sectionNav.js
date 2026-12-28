@@ -31,10 +31,12 @@ export function chartSections(parsedContent) {
 
 /**
  * Which heading is being read: the last one above a line a fifth of the way down.
- * `tops` are measured from the top of the view. At the end of the chart it is the
- * last one, which may be too short to ever reach that line. -1 before the first.
+ * `tops` are measured from the top of the view. At the very start it is the first one,
+ * which may be so short that the next is above that line too, and at the end the last
+ * one, which may be too short to ever reach it. -1 before the first.
  */
-export function sectionAt(tops, view, atEnd = false) {
+export function sectionAt(tops, view, { atStart = false, atEnd = false } = {}) {
+  if (atStart) return tops.length ? 0 : -1
   if (atEnd) return tops.length - 1
   return tops.reduce((at, top, i) => (top <= view * 0.2 ? i : at), -1)
 }

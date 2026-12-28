@@ -34,6 +34,10 @@ describe('the section being read', () => {
     expect(sectionAt([200, 400], 500)).toBe(-1)
   })
   it('is the last one at the end of the chart', () => {
-    expect(sectionAt([-300, 90, 400], 500, true)).toBe(2)
+    expect(sectionAt([-300, 90, 400], 500, { atEnd: true })).toBe(2)
+  })
+  it('is the first one at the very top, however short it is', () => {
+    expect(sectionAt([24, 100, 400], 640, { atStart: true })).toBe(0)
+    expect(sectionAt([24, 100, 400], 640)).toBe(1)
   })
 })

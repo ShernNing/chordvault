@@ -3,6 +3,7 @@ import { AlertTriangle, Save, Undo2 } from "lucide-react";
 import { transposeParsedContent } from "../../lib/transposition";
 import { annotateNashville, normalizeNashville } from "../../lib/nashville";
 import { normalizeSectionHeader, cleanSongTitle } from "../../lib/ingestion";
+import FlowColumns from "./FlowColumns";
 import StageColumns from "./StageColumns";
 import InlineVoicingRow from "./InlineVoicingRow";
 import SectionShapes from "../voicings/SectionShapes";
@@ -223,7 +224,7 @@ export default function SongRenderer({
   parsedContent,
   semitones = 0,
   targetKey = null,
-  twoColumn = false,
+  columns = 1,
   printMode = false,
   onLineTypeOverride = null,
   onChordClick = null,
@@ -232,7 +233,7 @@ export default function SongRenderer({
   shapes = null,
   sectionNotes = null,
   sectionLeads = null,
-  // On stage: two columns laid out for a screen this many px tall (see StageColumns).
+  // On stage: columns laid out for a screen this many px tall (see StageColumns).
   stageView = null,
   onStageLayout = null,
 }) {
@@ -437,7 +438,7 @@ export default function SongRenderer({
       </div>
     ) : null;
 
-  if (!twoColumn) {
+  if (columns < 2) {
     return (
       <div className='chord-sheet'>
         {voicingSaveBar}
@@ -447,7 +448,7 @@ export default function SongRenderer({
     );
   }
 
-  // 2-column: each section spread over both columns, the next one below it
+  // Columns: each section spread over all of them, the next one below it
   const sections = _groupIntoSections(groups);
   if (stageView) {
     return (
@@ -455,6 +456,7 @@ export default function SongRenderer({
         {voicingSaveBar}
         {sectionShapes(null)}
         <StageColumns
+          columns={columns}
           view={stageView}
           onLayout={onStageLayout}
           units={sections.flatMap(({ header, groups: own }) => [
@@ -465,9 +467,9 @@ export default function SongRenderer({
       </div>
     );
   }
-  // Down the left, then down the right, a section at a time. Long ones go in turns, so
-  // there is never far to go back up; one column where two would be too narrow.
-  const turn = showVoicings ? 4 : 16;
+  // Down the first, then down the next, a section at a time. Long ones go in turns, so
+  // there is never far to go back up; fewer columns where they would be too narrow.
+  const turn = columns * (showVoicings ? 2 : 8);
   return (
     <div className='chord-sheet'>
       {voicingSaveBar}
@@ -476,13 +478,13 @@ export default function SongRenderer({
         <React.Fragment key={i}>
           {header && renderGroup(header)}
           {_chunks(_sectionLines(own), turn).map((lines, n) => (
-            <div key={n} style={{ columns: "2 15rem", columnGap: "2rem" }}>
+            <FlowColumns key={n} count={columns}>
               {lines.map((unit, k) => (
                 <div key={k} className='break-inside-avoid flow-root'>
                   {unit.map(renderGroup)}
                 </div>
               ))}
-            </div>
+            </FlowColumns>
           ))}
         </React.Fragment>
       ))}

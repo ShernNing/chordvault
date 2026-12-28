@@ -69,7 +69,7 @@ export default function SectionRail({ content, scrollRef = null, chartRef, colum
         if (Math.abs(at - tappedTop.current) <= 2) return;
         tappedTop.current = null;
       }
-      setCurrent(Math.max(0, sectionAt(tops, view, end > 0 && at >= end - 2)));
+      setCurrent(Math.max(0, sectionAt(tops, view, { atStart: scrollRef && at <= 2, atEnd: end > 0 && at >= end - 2 })));
     };
     const onScroll = () => {
       frame ||= requestAnimationFrame(follow);

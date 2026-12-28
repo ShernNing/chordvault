@@ -14,7 +14,6 @@ import {
   Headphones,
   ChevronDown,
   ChevronsDown,
-  Columns2,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { getCapoDisplay } from "../../lib/transposition";
@@ -25,6 +24,7 @@ import { useMetronome } from "../../lib/useMetronome";
 import { createPager, createScrollAccumulator } from "../../lib/autoScroll";
 import {
   ROW_MARGIN,
+  columnsThatFit,
   createRowPager,
   lastPage,
   readAt,
@@ -55,11 +55,11 @@ import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
 import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm, useSongMeter } from "../../lib/egHooks";
 import { Button, Tooltip } from "../ui";
+import { Segmented } from "../ui/Menu";
 import PanelResizer, { PANEL_WIDTH } from "./PanelResizer";
 import SectionRail from "../song/SectionRail";
 import SetAudioBar from "./SetAudioBar";
 
-const TWO_COLUMN_MIN = 600; // px of chart: less leaves columns too narrow for a line
 
 const SELECT =
   "h-8 px-1.5 text-sm rounded border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-ink)] cursor-pointer";
@@ -91,21 +91,23 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   const slot = playable[index];
   const song = slot?.song;
 
-  // Two columns, a section at a time, where the chart has room for them.
+  // Columns, a section at a time, as many as asked for where the chart has room.
   const [wantColumns, setWantColumns] = useLocalStorage("cv-stage-columns", false);
-  const [area, setArea] = useState({ view: 0, roomy: false });
+  const [area, setArea] = useState({ view: 0, room: 1 });
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return undefined;
     const observer = new ResizeObserver(() => {
       const view = el.clientHeight - ROW_MARGIN;
-      const roomy = el.offsetWidth >= TWO_COLUMN_MIN;
-      setArea((now) => (now.view === view && now.roomy === roomy ? now : { view, roomy }));
+      const room = columnsThatFit(el.offsetWidth, fontSize);
+      setArea((now) => (now.view === view && now.room === room ? now : { view, room }));
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-  const columns = wantColumns && area.roomy;
+  }, [fontSize]);
+  // It used to be on or off, for two. 0 is a plain chart.
+  const wanted = Math.min(wantColumns === true ? 2 : Number(wantColumns) || 1, area.room);
+  const columns = wanted > 1 ? wanted : 0;
   // The rows of columns: from their own top, and as scroll positions.
   const rowsRef = useRef([]);
   const scrollRows = useCallback(() => {
@@ -128,7 +130,10 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
     [scrollRows, area.view],
   );
   const noteHead = () => {
-    if (!columns) return;
+    if (!columns) {
+      headRef.current = 0; // or columns would go back to where they were last left
+      return;
+    }
     const row = rowOn(scrollRows(), scrollRef.current.scrollTop, area.view);
     if (row) headRef.current = row.first;
   };
@@ -569,17 +574,20 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
           </select>
         </label>
         {/* Phones held upright never have the room. */}
-        <Button
-          variant={columns ? "primary" : "secondary"}
-          size='md'
-          className='hidden sm:inline-flex'
-          aria-pressed={columns}
-          disabled={!area.roomy}
-          title={area.roomy ? undefined : "Not enough room beside the electric guitar panel"}
-          onClick={() => setWantColumns((on) => !on)}
-        >
-          <Columns2 size={14} /> 2 columns
-        </Button>
+        <div className='hidden sm:flex items-center gap-2'>
+          <span className='text-sm text-[var(--color-ink-soft)]'>Columns</span>
+          <Segmented
+            label='Columns'
+            options={[1, 2, 3].map((n) => ({
+              id: n,
+              label: n,
+              disabled: n > area.room,
+              hint: n > area.room ? "Not enough room at this text size" : undefined,
+            }))}
+            value={columns || 1}
+            onChange={setWantColumns}
+          />
+        </div>
         <Button
           variant={audioOpen ? "primary" : "secondary"}
           size='md'
@@ -621,8 +629,9 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
         onJump={pager.reset}
       />
       <div ref={scrollRef} onScroll={noteHead} onWheel={pager.reset} onTouchMove={pager.reset} className={`flex-1 min-w-0 overflow-y-auto px-3 sm:px-5 pt-6 safe-x ${columns ? "" : "pb-6"}`}>
-        <div className={`${columns ? "max-w-[96rem]" : "max-w-3xl"} mx-auto`}>
-          <div ref={chartRef}>
+        <div className={`${["max-w-3xl", "", "max-w-[96rem]", "max-w-[144rem]"][columns]} mx-auto`}>
+          {/* One column sits in the middle as a block: its lines still start together. */}
+          <div ref={chartRef} className={columns ? "" : "w-fit max-w-full mx-auto"}>
           <SongRenderer
             key={slot.id}
             parsedContent={song.parsed_content}
@@ -631,7 +640,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
             nashville={nashville}
             sectionNotes={sectionNotes}
             sectionLeads={play.leads ? leads : null}
-            twoColumn={columns}
+            columns={columns || 1}
             stageView={columns ? area.view : null}
             onStageLayout={keepRows}
             voicings={shapesShown}

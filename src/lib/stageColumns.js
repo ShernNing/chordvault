@@ -1,5 +1,5 @@
-// Two columns on stage, a section at a time: its lines go down the left, then down
-// the right, and the next section starts below. A section too long to show at once is
+// Two or three columns on stage, a section at a time: its lines go down the first, then
+// down the next, and the next section starts below them all. A section too long to show at once is
 // cut into screenfuls, so reading only ever moves down the chart.
 
 // Between rows, and above one at the top of the view: the chart's own padding, so the row
@@ -10,34 +10,53 @@ const NEAR = 8
 const GLIDE_MS = 1500 // longest a smooth scroll should take, slow tablets included
 const LEAD = 60 // px read before a row ends at which the next one is brought up
 
+export const COLUMN_GAP = 40 // room for the line that shows where reading goes next
+const PADDING = 40 // of the chart, both sides
+const NARROWEST = 256 // a column of less is too narrow for a line
+const NARROWEST_EM = 18.5 // the same, by text size
+
+/** How many columns a chart `width` px wide has room for. */
+export function columnsThatFit(width, fontSize) {
+  const wide = 3 * Math.max(NARROWEST, NARROWEST_EM * fontSize) + 2 * COLUMN_GAP + PADDING
+  if (width >= wide) return 3
+  return width >= 600 ? 2 : 1
+}
+
 const sum = (list) => list.reduce((a, b) => a + b, 0)
 
 /**
  * `units` are the pieces that must not be cut, in order: `[{ height, head }]`, where
- * `head` marks a section's heading, which goes across both columns. Gives where each
+ * `head` marks a section's heading, which goes across all `count` columns. Gives where each
  * goes, `[{ col, top }]` (col null: across), the total `height`, and the `rows`:
  * `[{ top, height, first, columns }]`, `first` being the unit a row begins with and
  * `columns` the heights to read in it.
  */
-export function layoutColumns(units, view) {
+export function layoutColumns(units, view, count = 2) {
   const tall = (a, b) => sum(units.slice(a, b).map((u) => u.height))
-  const fit = (from, end, room) => {
-    let to = from + 1
-    while (to < end && tall(from, to + 1) <= room) to++
-    return Math.min(to, end)
-  }
-  // Where the left column ends, and the right one.
-  const share = (from, end, room) => {
-    let split = end
-    let best = Infinity
-    for (let at = from + 1; at <= end; at++) {
-      const tallest = Math.max(tall(from, at), tall(at, end))
-      if (tallest <= best) [split, best] = [at, tallest]
+  // Fills the columns in turn, none taller than `room` unless one piece is. Gives where
+  // each ends.
+  const fill = (from, end, room) => {
+    const ends = []
+    let at = from
+    for (let c = 0; c < count; c++) {
+      let to = Math.min(at + 1, end)
+      while (to < end && tall(at, to + 1) <= room) to++
+      ends.push((at = to))
     }
-    if (best <= room) return [split, end]
-    const left = fit(from, end, room)
-    const right = fit(left, end, room)
-    return right === end ? [split, end] : [left, right]
+    return ends
+  }
+  const share = (from, end, room) => {
+    // The least height that takes everything: grow by the smallest step that lets
+    // some column have one more piece.
+    let least = Math.max(...units.slice(from, end).map((u) => u.height))
+    let ends = fill(from, end, least)
+    while (ends[count - 1] < end) {
+      least = Math.min(...ends.map((to, c) => tall(c ? ends[c - 1] : from, to + 1)))
+      ends = fill(from, end, least)
+    }
+    if (least <= room) return ends
+    const some = fill(from, end, room)
+    return some[count - 1] === end ? ends : some
   }
 
   const places = []
@@ -58,19 +77,21 @@ export function layoutColumns(units, view) {
       top += head + ROW_MARGIN
     }
     while (at < end) {
-      const [split, stop] = share(at, end, view - head)
-      for (const [col, a, b] of [[0, at, split], [1, split, stop]]) {
+      const ends = share(at, end, view - head)
+      const stop = ends[count - 1]
+      const starts = [at, ...ends.slice(0, -1)]
+      for (let col = 0; col < count; col++) {
         let y = top + head
-        for (let i = a; i < b; i++) {
+        for (let i = starts[col]; i < ends[col]; i++) {
           places.push({ col, top: y })
           y += units[i].height
         }
       }
-      const columns = [tall(at, split), tall(split, stop)]
+      const columns = ends.map((to, c) => tall(starts[c], to))
       const height = head + Math.max(...columns)
       rows.push({ top, height, first, columns })
       // The rest of a long section stays off this screen: it has no heading, so under
-      // the left column it would be read before the right one.
+      // the first column it would be read before the next one.
       top += (stop < end ? Math.max(view, height) : height) + ROW_MARGIN
       at = first = stop
       head = 0
@@ -79,6 +100,19 @@ export function layoutColumns(units, view) {
   const last = rows[rows.length - 1]
   // Room below for the last section to come to the top.
   return { places, rows, height: last ? last.top + Math.max(view, last.height) : 0 }
+}
+
+/**
+ * Where reading goes from the foot of one column up to the top of the next:
+ * `[{ after, from, to }]`, `after` being the column it leaves.
+ */
+export function columnTurns(units, rows) {
+  return rows.flatMap((row) => {
+    const to = row.top + (units[row.first].head ? units[row.first].height : 0)
+    return row.columns.slice(1).flatMap((next, after) =>
+      next > 0 ? [{ after, from: to + row.columns[after], to }] : [],
+    )
+  })
 }
 
 const bottom = (row) => row.top + row.height

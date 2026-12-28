@@ -25,14 +25,19 @@ setlist opens the same screen with the recordings showing, and does not count so
   The song page has the same list; there the page itself scrolls, so it sticks below the top bar.
 - **The electric panel's width** (tablet and up) is dragged with `PanelResizer` and kept on
   this device. The chart always keeps 320px.
-- **Two columns** (`StageColumns`, `src/lib/stageColumns.js`) go a section at a time: its lines
-  run down the left, then down the right, and the next section starts below, so reading only
-  ever moves down. A section too long for the screen is cut, between lines, into screenfuls
-  with the rest kept out of sight. Heights are measured, not estimated, since shapes make
-  them vary a lot. The pedal goes to the first section not wholly shown; auto-scroll holds
-  still until then too. A new layout keeps the same line at the top of the screen.
-  Offered where the chart is at least 600px wide; the choice is kept on this device.
-  The song page's two columns follow the same order, with long sections cut every few lines.
+- **Columns** (`StageColumns`, `src/lib/stageColumns.js`), two or three, go a section at a
+  time: its lines run down the first, then down the next, and the next section starts below,
+  so reading only ever moves down. A section too long for the screen is cut, between lines,
+  into screenfuls with the rest kept out of sight. Heights are measured, not estimated, since
+  shapes make them vary a lot. The pedal goes to the first section not wholly shown;
+  auto-scroll holds still until then too. A new layout keeps the same line at the top of the
+  screen. Two are offered from 600px of chart, three where each still gets 256px, or more
+  with bigger text (`columnsThatFit`); the choice is kept on this device. The song page's
+  columns follow the same order, with long sections cut every few lines (`FlowColumns`).
+- **Where reading goes** from the foot of a column to the top of the next is a faint line in
+  the gap (`ColumnTurns`).
+- **One column** is centered as a block, as wide as its longest line. Lines are never centered
+  themselves: chords have to stay above their words.
 - **One player for the whole set**, so the next song can start without a new tap on an iPad.
   Changing song while one plays carries on; so does the end of a song if that is turned on.
 - **Notes** is the play style shared with the song page. Sections can be restyled here,
