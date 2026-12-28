@@ -408,7 +408,7 @@ export default function AppShell({ children }) {
         title='Back to top'
         aria-label='Back to top'
         style={{
-          bottom: "calc(1.5rem + env(safe-area-inset-bottom, 0px))",
+          bottom: "calc(1.5rem + env(safe-area-inset-bottom, 0px) + var(--practice-bar-h, 0px))",
           right: "calc(1.5rem + env(safe-area-inset-right, 0px))",
         }}
         className={`

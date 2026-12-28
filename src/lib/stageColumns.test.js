@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  askedColumns, columnsThatFit, columnTurns, createRowPager, flowColumnsThatFit, lastPage, layoutColumns, readAt, readingLength, rowOn, rowWith, scrollFor, turnPage,
+  askedColumns, bestColumns, columnsThatFit, columnTurns, createRowPager, flowColumnsThatFit, lastPage, layoutColumns, readAt, readingLength, rowOn, rowWith, scrollFor, turnPage,
 } from './stageColumns'
 
 const head = (height = 40) => ({ height, head: true })
@@ -65,6 +65,36 @@ describe('how many columns there is room for', () => {
   it('on the song page is what the browser would lay out, up to four', () => {
     // n columns of 240 with gaps of 40 between them
     expect([200, 519, 520, 799, 800, 1079, 1080, 5000].map(flowColumnsThatFit)).toEqual([1, 1, 2, 2, 3, 3, 4, 4])
+  })
+})
+
+describe('auto: the best number of columns', () => {
+  // The same song tried in 1 to `room` columns, on a screen of `view`.
+  const best = (units, view, room = 4) =>
+    bestColumns(Array.from({ length: room }, (_, i) => ({ count: i + 1, units })), view).count
+  const song = (...sections) => sections.flatMap((n) => [head(), ...lines(n, 40)])
+
+  it('stays in one when the song fits the screen as it is', () => {
+    expect(best(song(4, 4), 700)).toBe(1)
+  })
+  it('adds columns until each section is whole on the screen', () => {
+    expect(best(song(20), 700)).toBe(2) // 840 tall in one
+    expect(best(song(40), 600)).toBe(3)
+  })
+  it('adds columns to save scrolling, but no more than that takes', () => {
+    expect(best(song(8, 8, 8, 8), 720)).toBe(3) // all on one screen; in two it isn't
+    expect(best(song(8, 8, 8, 8), 900)).toBe(2)
+    expect(best(song(1, 1, 1, 1, 1, 1, 1, 1, 1, 1), 500)).toBe(1) // more would not help
+  })
+  it('only uses the ones there is room for', () => {
+    expect(best(song(40), 600, 2)).toBe(2)
+    expect(best(song(40), 600, 1)).toBe(1)
+    expect(bestColumns([], 600)).toBeNull()
+  })
+  it('takes the first of two that come to the same', () => {
+    const units = song(20)
+    const charts = [{ count: 2, units, wide: false }, { count: 2, units, wide: true }]
+    expect(bestColumns(charts, 700).wide).toBe(false)
   })
 })
 

@@ -79,8 +79,9 @@ import SongRenderer, {
   PrintableSongSheet,
 } from "../components/song/SongRenderer";
 import TransposeControls from "../components/song/TransposeControls";
+import BestColumns from "../components/song/BestColumns";
 import ColumnPicker from "../components/song/ColumnPicker";
-import { askedColumns, flowColumnsThatFit, MOST_COLUMNS } from "../lib/stageColumns";
+import { askedColumns, flowColumnsThatFit } from "../lib/stageColumns";
 import PerformBar from "../components/song/PerformBar";
 import ChordPlayer from "../components/song/ChordPlayer";
 import VocalRangeHelper from "../components/song/VocalRangeHelper";
@@ -130,7 +131,7 @@ export default function SongView() {
     : savedTranspose;
   const setTranspose = fromSetlist ? setVisitTranspose : setSavedTranspose;
   const [twoColumn, setTwoColumn] = useLocalStorage(`cv-2col-${id}`, "auto");
-  const [columnRoom, setColumnRoom] = useState(1); // how many fit
+  const [columnsNow, setColumnsNow] = useState({ room: 1, shown: 1 });
   const [nashville, setNashville] = useLocalStorage("cv-nashville", false);
   const [play, setPlay] = usePlayStyle();
   const [bpm, setBpm] = useSongBpm(song, canEdit, (e) =>
@@ -526,6 +527,8 @@ export default function SongView() {
         // Keep the chart clear of the docked electric part.
         showPerform && stageEg ? "pb-[40vh] sm:pb-0 sm:pr-[380px]" : ""
       }`}
+      // The end of the song can be scrolled clear of the practice player.
+      style={{ marginBottom: "var(--practice-bar-h, 0px)" }}
     >
       <div className='no-print flex items-center justify-between gap-4'>
         <BackLink
@@ -535,10 +538,9 @@ export default function SongView() {
         {/* Taller than the link: the margin keeps it from making the row so. */}
         <div className='-my-2'>
           <ColumnPicker
-            auto
             value={askedColumns(twoColumn)}
             onChange={setTwoColumn}
-            room={columnRoom}
+            {...columnsNow}
           />
         </div>
       </div>
@@ -738,16 +740,6 @@ export default function SongView() {
         </div>
       )}
 
-      {showPractice && (
-        <PracticePanel
-          song={song}
-          songKey={displayKey}
-          onSaveReference={
-            canEdit ? (reference_url) => update({ reference_url }) : null
-          }
-        />
-      )}
-
       {/* ── Save Key Banner ───────────────────────────────────────── */}
       {/* Save key rewrites the song → same as editing (superuser, or leader on
           their own song). Everyone can still transpose freely for viewing;
@@ -861,9 +853,8 @@ export default function SongView() {
         semitones={shapeSemitones}
         targetKey={shapeKey}
         askedFor={askedColumns(twoColumn)}
-        onRoom={setColumnRoom}
+        onColumns={setColumnsNow}
         printRef={printRef}
-        fontSize={fontSize}
         onLineTypeOverride={canEdit ? handleLineTypeOverride : null}
         onChordClick={(chord, slot) => setShapeSlot(slot)}
         nashville={nashville}
@@ -902,7 +893,10 @@ export default function SongView() {
       {showPerform && stageEg && (
         <div
           className='no-print fixed right-0 z-20 w-full sm:w-[380px] h-[40vh] sm:h-auto sm:top-14 border border-[var(--color-border)] bg-[var(--color-bg)] shadow-lg'
-          style={{ bottom: "var(--perform-bar-h, 4rem)" }}
+          style={{
+            bottom: "calc(var(--perform-bar-h, 4rem) + var(--practice-bar-h, 0px))",
+            maxHeight: "calc(100dvh - 3.5rem - var(--perform-bar-h, 4rem) - var(--practice-bar-h, 0px))",
+          }}
         >
           <EgStagePanel
             song={song}
@@ -912,6 +906,17 @@ export default function SongView() {
             onClose={() => setStageEg(false)}
           />
         </div>
+      )}
+
+      {showPractice && (
+        <PracticePanel
+          song={song}
+          songKey={displayKey}
+          onSaveReference={
+            canEdit ? (reference_url) => update({ reference_url }) : null
+          }
+          onClose={() => setShowPractice(false)}
+        />
       )}
 
       {showChordPlayer && (
@@ -1313,18 +1318,30 @@ function EditSongModal({ song, onSave, onClose }) {
 }
 
 // ─── ChordSheetPage ────────────────────────────────────────────────────────
-// The chord sheet. On "auto" it goes to two columns when the song would not fit
-// one printed page in one column.
-// askedFor: 'auto' | 1 to 4. onRoom(n) says how many would fit.
+// The chord sheet, in as many columns as asked for. "auto": see BestColumns.
+// askedFor: 'auto' | 1 to 4. onColumns({ room, shown }) says how many would fit and how
+// many there are.
+
+// The page header, and a bar at the bottom of the screen.
+const PAGE_BARS = 140;
+
+// `wide`: spread past the page's usual width, still centered. Two columns only are when
+// "auto" finds the lines too long for them otherwise.
+const LAYOUTS = [
+  { count: 1 },
+  { count: 2 },
+  { count: 2, wide: "lg:mx-[calc(50%-min(50vw-1rem,48rem))]" },
+  { count: 3, wide: "lg:mx-[calc(50%-min(50vw-1rem,48rem))]" },
+  { count: 4, wide: "lg:mx-[calc(50%-min(50vw-1rem,60rem))]" },
+];
 
 function ChordSheetPage({
   song,
   semitones,
   targetKey,
   askedFor,
-  onRoom,
+  onColumns,
   printRef,
-  fontSize = 14,
   onLineTypeOverride,
   onChordClick,
   nashville = false,
@@ -1335,51 +1352,54 @@ function ChordSheetPage({
   compactList = false,
   canSpread = true,
 }) {
-  const measureRef = React.useRef(null);
   const chartRef = React.useRef(null);
-  const [isOverflowing, setIsOverflowing] = React.useState(false);
-
-  const A4_CONTENT_HEIGHT = 920;
-
-  // Measure natural single-column height from a hidden mirror so the
-  // measurement isn't contaminated when the visible content reflows into 2-col.
-  React.useLayoutEffect(() => {
-    if (!measureRef.current) return;
-    const h = measureRef.current.scrollHeight || 0;
-    setIsOverflowing(h > A4_CONTENT_HEIGHT);
-  }, [song.parsed_content, semitones, fontSize]);
-
-  const columns = askedFor === "auto" ? (isOverflowing ? 2 : 1) : askedFor;
-
-  // Room for columns with the chart at its widest, whatever width it has now.
   const widestRef = React.useRef(null);
+  // LAYOUTS there is room for, and how wide the chart is in each.
+  const [fit, setFit] = React.useState({ layouts: [], view: 0 });
+  const [best, setBest] = React.useState(0);
+  const room = Math.max(1, ...fit.layouts.map((l) => l.count));
+  const { count: columns, wide } =
+    askedFor === "auto"
+      ? (fit.layouts[best] ?? LAYOUTS[0])
+      : LAYOUTS.find((l) => l.count === askedFor);
+
   React.useLayoutEffect(() => {
-    const widest = widestRef.current;
     const sheet = chartRef.current;
-    const row = widest.nextElementSibling;
+    const page = widestRef.current;
+    const row = page.nextElementSibling;
     const measure = () => {
       const { paddingLeft, paddingRight } = getComputedStyle(sheet);
       const inner = sheet.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
-      onRoom(flowColumnsThatFit(widest.offsetWidth - (row.offsetWidth - inner)));
+      const around = row.offsetWidth - inner; // the section list and padding
+      const layouts = LAYOUTS.map((l, i) => ({ ...l, width: page.children[i].offsetWidth - around })).filter(
+        ({ count, width }) => flowColumnsThatFit(width) >= count,
+      );
+      const view = document.documentElement.clientHeight - PAGE_BARS;
+      const next = { layouts, view };
+      setFit((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
     };
+    measure();
     const observer = new ResizeObserver(measure);
-    [widest, row, sheet].forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [onRoom]);
+    [...page.children, row, sheet].forEach((el) => observer.observe(el));
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  React.useLayoutEffect(() => onColumns({ room, shown: Math.min(columns, room) }), [onColumns, room, columns]);
 
-  // Three and four columns spread past the page's usual width, still centered.
-  const spread = (n) =>
-    !canSpread || n < 3
-      ? ""
-      : n === 3
-        ? "lg:mx-[calc(50%-min(50vw-1rem,48rem))]"
-        : "lg:mx-[calc(50%-min(50vw-1rem,60rem))]";
+  const spread = (by) => (canSpread && by) || "";
 
   return (
     <div className='min-w-0'>
-    <div ref={widestRef} aria-hidden='true' className={spread(MOST_COLUMNS)} />
+    <div ref={widestRef} aria-hidden='true'>
+      {LAYOUTS.map((l, i) => (
+        <div key={i} className={spread(l.wide)} />
+      ))}
+    </div>
     {/* On phones the list goes out to the edge of the screen, to leave the chart its width. */}
-    <div className={`flex gap-1 sm:gap-3 -ml-4 sm:ml-0 ${spread(columns)}`}>
+    <div className={`flex gap-1 sm:gap-3 -ml-4 sm:ml-0 ${spread(wide)}`}>
     <SectionRail
       key={song.id}
       content={song.parsed_content}
@@ -1391,6 +1411,22 @@ function ChordSheetPage({
       ref={printRef}
       className='relative flex-1 min-w-0 border border-[var(--color-border)] rounded-lg bg-[var(--color-bg)] overflow-hidden'
     >
+      {askedFor === "auto" && room > 1 && (
+        <BestColumns
+          layouts={fit.layouts}
+          view={fit.view}
+          onBest={setBest}
+          tappable={!!onChordClick}
+          parsedContent={song.parsed_content}
+          semitones={semitones}
+          targetKey={targetKey}
+          nashville={nashville}
+          voicings={voicings}
+          shapes={shapes}
+          sectionNotes={sectionNotes}
+          sectionLeads={sectionLeads}
+        />
+      )}
       <div ref={chartRef} className='p-4 sm:p-8'>
         {/* One column sits in the middle as a block: its lines still start together. */}
         <div className={columns > 1 ? "" : "w-fit max-w-full mx-auto"}>
@@ -1407,29 +1443,6 @@ function ChordSheetPage({
           sectionNotes={sectionNotes}
           sectionLeads={sectionLeads}
         />
-        </div>
-      </div>
-
-      {/* Hidden single-column mirror used only to measure natural height.
-          Kept in DOM (not display:none) so layout/scrollHeight is valid. */}
-      <div
-        aria-hidden='true'
-        style={{
-          position: "absolute",
-          visibility: "hidden",
-          pointerEvents: "none",
-          left: "-9999px",
-          top: 0,
-          width: "100%",
-        }}
-      >
-        <div ref={measureRef} className='p-4 sm:p-8'>
-          <SongRenderer
-            parsedContent={song.parsed_content}
-            semitones={semitones}
-            targetKey={targetKey}
-            nashville={nashville}
-          />
         </div>
       </div>
     </div>

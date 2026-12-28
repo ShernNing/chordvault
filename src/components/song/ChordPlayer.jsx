@@ -96,7 +96,7 @@ export default function ChordPlayer({
     <div
       className='no-print fixed inset-x-0 z-30 flex justify-center px-3 pointer-events-none safe-x'
       style={{
-        bottom: raised ? "var(--perform-bar-h, 3.75rem)" : 0,
+        bottom: `calc(${raised ? "var(--perform-bar-h, 3.75rem)" : "0px"} + var(--practice-bar-h, 0px))`,
         // The perform bar below already clears the home indicator.
         paddingBottom: raised
           ? "0.75rem"

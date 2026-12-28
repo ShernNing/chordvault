@@ -33,6 +33,7 @@ import {
   rowOn,
   rowWith,
   scrollFor,
+  STAGE_WIDEST,
 } from "../../lib/stageColumns";
 import { useWakeLock } from "../../lib/wakeLock";
 import { usePerformSurface } from "../../lib/stageChrome";
@@ -56,11 +57,15 @@ import { chartNotes } from "../../lib/playStyles";
 import { useAuth } from "../../lib/AuthContext";
 import { useChartLeads, useEgParts, useSetlistEgParts, useSetlistPlayers, useSongBpm, useSongMeter } from "../../lib/egHooks";
 import { Button, Tooltip } from "../ui";
+import BestColumns from "../song/BestColumns";
 import ColumnPicker from "../song/ColumnPicker";
 import PanelResizer, { PANEL_WIDTH } from "./PanelResizer";
 import SectionRail from "../song/SectionRail";
 import SetAudioBar from "./SetAudioBar";
 
+
+// Title, controls, recording and tempo bars, one row each.
+const BARS = 250;
 
 const SELECT =
   "h-8 px-1.5 text-sm rounded border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-ink)] cursor-pointer";
@@ -93,21 +98,32 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
   const song = slot?.song;
 
   // Columns, a section at a time, as many as asked for where the chart has room.
-  const [wantColumns, setWantColumns] = useLocalStorage("cv-stage-columns", false);
-  const [area, setArea] = useState({ view: 0, room: 1 });
+  const [wantColumns, setWantColumns] = useLocalStorage("cv-stage-columns", "auto");
+  const [area, setArea] = useState({ view: 0, room: 1, width: 0, screen: 0 });
+  const [best, setBest] = useState(0); // place in `layouts`
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return undefined;
     const observer = new ResizeObserver(() => {
       const view = el.clientHeight - ROW_MARGIN;
       const room = columnsThatFit(el.offsetWidth, fontSize);
-      setArea((now) => (now.view === view && now.room === room ? now : { view, room }));
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      const width = el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      // For "auto": less all the bars there can be, so opening one doesn't move the song.
+      const screen = document.documentElement.clientHeight - BARS;
+      const next = { view, room, width, screen };
+      setArea((now) => (Object.keys(next).every((k) => now[k] === next[k]) ? now : next));
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, [fontSize]);
   // 0 is a plain chart.
-  const wanted = Math.min(askedColumns(wantColumns), area.room);
+  const asked = askedColumns(wantColumns);
+  const layouts = STAGE_WIDEST.slice(1, area.room + 1).map((most, i) => ({
+    count: i + 1,
+    width: Math.min(most, area.width),
+  }));
+  const wanted = Math.min(asked === "auto" ? best + 1 : asked, area.room);
   const columns = wanted > 1 ? wanted : 0;
   // The rows of columns: from their own top, and as scroll positions.
   const rowsRef = useRef([]);
@@ -574,7 +590,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
             ))}
           </select>
         </label>
-        <ColumnPicker value={columns || 1} onChange={setWantColumns} room={area.room} />
+        <ColumnPicker value={asked} onChange={setWantColumns} room={area.room} shown={columns || 1} />
         <Button
           variant={audioOpen ? "primary" : "secondary"}
           size='md'
@@ -603,6 +619,23 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
         </div>
       )}
 
+      {asked === "auto" && area.room > 1 && (
+        <BestColumns
+          key={slot.id}
+          layouts={layouts}
+          view={area.screen}
+          onBest={setBest}
+          parsedContent={song.parsed_content}
+          semitones={shapeSemitones}
+          targetKey={shapeKey}
+          nashville={nashville}
+          sectionNotes={sectionNotes}
+          sectionLeads={play.leads ? leads : null}
+          voicings={shapesShown}
+          shapes={stageShapes}
+        />
+      )}
+
       {/* ── Scrollable chart ────────────────────────────────────── */}
       <div className='flex-1 min-h-0 flex flex-col md:flex-row'>
       <div className='flex-1 min-h-0 min-w-0 flex'>
@@ -616,7 +649,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
         onJump={pager.reset}
       />
       <div ref={scrollRef} onScroll={noteHead} onWheel={pager.reset} onTouchMove={pager.reset} className={`flex-1 min-w-0 overflow-y-auto px-3 sm:px-5 pt-6 safe-x ${columns ? "" : "pb-6"}`}>
-        <div className={`${["max-w-3xl", "", "max-w-[96rem]", "max-w-[144rem]", "max-w-[192rem]"][columns]} mx-auto`}>
+        <div className='mx-auto' style={{ maxWidth: STAGE_WIDEST[columns] }}>
           {/* One column sits in the middle as a block: its lines still start together. */}
           <div ref={chartRef} className={columns ? "" : "w-fit max-w-full mx-auto"}>
           <SongRenderer
@@ -669,6 +702,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
           audio={audio}
           playOn={playOn}
           onPlayOnChange={setPlayOn}
+          onClose={() => setAudioOpen(false)}
         />
       )}
 

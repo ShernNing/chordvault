@@ -16,6 +16,7 @@ import { createPager, createScrollAccumulator } from "../../lib/autoScroll";
 import { DEFAULT_METER, beatsIn } from "../../lib/meter";
 import { useKeyboardControls } from "../../lib/hooks";
 import { useWakeLock } from "../../lib/wakeLock";
+import { usePublishHeight } from "../../lib/usePublishHeight";
 import { usePerformSurface } from "../../lib/stageChrome";
 import { estimateSongSeconds, formatDuration } from "../../lib/songDuration";
 import { Button, Tooltip } from "../ui";
@@ -148,29 +149,9 @@ export default function PerformBar({
   // Hide floating app chrome (back-to-top) that would sit on top of the bar.
   usePerformSurface(true);
 
-  // Publish the bar's real height so the ChordPlayer can stack above it even
-  // when the bar wraps onto two rows on a phone.
+  // The ChordPlayer and practice player stack above it.
   const barRef = useRef(null);
-  useEffect(() => {
-    const el = barRef.current;
-    const rootStyle = document.documentElement.style;
-    if (!el) return undefined;
-    const publish = () =>
-      rootStyle.setProperty(
-        "--perform-bar-h",
-        `${Math.ceil(el.getBoundingClientRect().height)}px`,
-      );
-    publish();
-    let ro;
-    if (typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(publish);
-      ro.observe(el);
-    }
-    return () => {
-      ro?.disconnect();
-      rootStyle.removeProperty("--perform-bar-h");
-    };
-  }, []);
+  usePublishHeight(barRef, "--perform-bar-h");
 
   const nudgeBpm = (d) => onBpmChange?.(Math.max(30, Math.min(300, bpm + d)));
 

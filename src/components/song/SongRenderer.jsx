@@ -236,6 +236,8 @@ export default function SongRenderer({
   // On stage: columns laid out for a screen this many px tall (see StageColumns).
   stageView = null,
   onStageLayout = null,
+  // Just the pieces columns are made of, one under the other (see BestColumns).
+  measure = false,
 }) {
   const [overrides, setOverrides] = useState({});
   // Screen only. `shapes` comes from useSongShapes and is keyed by the same
@@ -438,7 +440,7 @@ export default function SongRenderer({
       </div>
     ) : null;
 
-  if (columns < 2) {
+  if (columns < 2 && !measure) {
     return (
       <div className='chord-sheet'>
         {voicingSaveBar}
@@ -450,6 +452,22 @@ export default function SongRenderer({
 
   // Columns: each section spread over all of them, the next one below it
   const sections = _groupIntoSections(groups);
+  const units = () =>
+    sections.flatMap(({ header, groups: own }) => [
+      ...(header ? [{ head: true, node: renderGroup(header) }] : []),
+      ..._sectionLines(own).map((unit) => ({ head: false, node: unit.map(renderGroup) })),
+    ]);
+  if (measure) {
+    return (
+      <div className='chord-sheet'>
+        {units().map(({ head, node }, i) => (
+          <div key={i} data-unit={head ? "head" : "line"} className='flow-root'>
+            {node}
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (stageView) {
     return (
       <div className='chord-sheet'>
@@ -459,10 +477,7 @@ export default function SongRenderer({
           columns={columns}
           view={stageView}
           onLayout={onStageLayout}
-          units={sections.flatMap(({ header, groups: own }) => [
-            ...(header ? [{ head: true, node: renderGroup(header) }] : []),
-            ..._sectionLines(own).map((unit) => ({ head: false, node: unit.map(renderGroup) })),
-          ])}
+          units={units()}
         />
       </div>
     );

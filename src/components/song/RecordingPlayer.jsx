@@ -147,43 +147,52 @@ export function VolumeControl({ player }) {
   );
 }
 
+/** Play, and where it is. */
+export function Transport({ player }) {
+  const { playing, time, length, toggle, seek } = player;
+  return (
+    <div className='flex flex-1 min-w-0 items-center gap-2'>
+      <Button
+        variant='primary'
+        size='icon-sm'
+        hitArea
+        onClick={toggle}
+        aria-label={playing ? "Pause" : "Play"}
+      >
+        {playing ? <Pause size={14} /> : <Play size={14} />}
+      </Button>
+      <input
+        type='range'
+        min={0}
+        max={length || 0}
+        step={0.1}
+        value={Math.min(time, length || 0)}
+        onChange={(e) => seek(Number(e.target.value))}
+        className='flex-1 min-w-0 accent-[var(--color-accent)]'
+        aria-label='Position'
+        aria-valuetext={clockText(time)}
+      />
+      <span className='font-mono text-xs text-[var(--color-ink-soft)] tabular-nums'>
+        {clockText(time)} / {clockText(length)}
+      </span>
+    </div>
+  );
+}
+
 /**
  * Controls for a `useRecordingPlayer`. `children` (key controls) sit under the
- * position bar. Leave out `onLoopsChange` to hide named loops.
+ * position bar. Leave out `onLoopsChange` to hide named loops, and turn `transport`
+ * off where that is shown elsewhere.
  */
-export default function RecordingPlayer({ player, loops = [], onLoopsChange, children }) {
-  const { playing, time, length, speed, loop, faster, round, tooLong } = player;
-  const { toggle, seek, setSpeed, setLoop, setFaster } = player;
+export default function RecordingPlayer({ player, loops = [], onLoopsChange, transport = true, children }) {
+  const { time, speed, loop, faster, round, tooLong } = player;
+  const { seek, setSpeed, setLoop, setFaster } = player;
   const [loopName, setLoopName] = useState("");
   const ready = loopReady(loop);
 
   return (
     <>
-      <div className='flex items-center gap-2'>
-        <Button
-          variant='primary'
-          size='icon-sm'
-          hitArea
-          onClick={toggle}
-          aria-label={playing ? "Pause" : "Play"}
-        >
-          {playing ? <Pause size={14} /> : <Play size={14} />}
-        </Button>
-        <input
-          type='range'
-          min={0}
-          max={length || 0}
-          step={0.1}
-          value={Math.min(time, length || 0)}
-          onChange={(e) => seek(Number(e.target.value))}
-          className='flex-1 min-w-0 accent-[var(--color-accent)]'
-          aria-label='Position'
-          aria-valuetext={clockText(time)}
-        />
-        <span className='font-mono text-xs text-[var(--color-ink-soft)] tabular-nums'>
-          {clockText(time)} / {clockText(length)}
-        </span>
-      </div>
+      {transport && <Transport player={player} />}
 
       <VolumeControl player={player} />
 

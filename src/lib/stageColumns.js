@@ -26,6 +26,9 @@ export function columnsThatFit(width, fontSize) {
   return width >= 600 ? 2 : 1
 }
 
+// How wide the chart gets on stage, by its number of columns (0: a plain chart).
+export const STAGE_WIDEST = [768, 768, 1536, 2304, 3072]
+
 export const FLOW_NARROWEST = 240 // of a column on the song page
 
 /** The same for the song page, where the browser lays the columns out (FlowColumns). */
@@ -114,6 +117,33 @@ export function layoutColumns(units, view, count = 2) {
   const last = rows[rows.length - 1]
   // Room below for the last section to come to the top.
   return { places, rows, height: last ? last.top + Math.max(view, last.height) : 0 }
+}
+
+/**
+ * The one of `charts` that is best to read on a screen `view` px tall. Each is the same
+ * song, `{ count, units }`, tried in `count` columns. First the fewest sections too long
+ * to see whole, then the fewest screens to scroll through, then the earliest in the list.
+ */
+export function bestColumns(charts, view) {
+  let best = null
+  let least = [Infinity, Infinity]
+  for (const chart of charts) {
+    const { rows } = layoutColumns(chart.units, Infinity, chart.count)
+    const cut = rows.filter((r) => r.height > view).length
+    let screens = 0
+    let end = -Infinity // of the screen being filled
+    for (const row of rows) {
+      if (row.top + row.height <= end) continue
+      const more = Math.max(1, Math.ceil(row.height / view))
+      screens += more
+      end = row.top + more * view
+    }
+    if (cut < least[0] || (cut === least[0] && screens < least[1])) {
+      best = chart
+      least = [cut, screens]
+    }
+  }
+  return best
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Pause, Play, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, Pause, Play, Upload, X } from "lucide-react";
 import { useLocalStorage, useOnlineStatus } from "../../lib/hooks";
 import { cleanUrl, clockText } from "../../lib/practice";
 import { recordingKeys } from "../../lib/setlistKey";
@@ -16,9 +16,9 @@ import YouTubePractice from "../song/YouTubePractice";
  * for it here: `ownKey`, changed with `onOwnKey(key, base)`, where picking `base`
  * (the chart's key) goes back to following the chart. `audio` comes from
  * useSongAudio in SetlistPerformer, which keeps one player for the whole set.
- * Give this a `key` per setlist entry.
+ * `onClose` puts it away, which stops it. Give this a `key` per setlist entry.
  */
-export default function SetAudioBar({ song, chartKey, ownKey, onOwnKey, audio, playOn, onPlayOnChange }) {
+export default function SetAudioBar({ song, chartKey, ownKey, onOwnKey, audio, playOn, onPlayOnChange, onClose }) {
   const { track, checked, unheard, tune, setTune, player } = audio;
   const [more, setMore] = useState(false);
   const [video, setVideo] = useState(false);
@@ -49,6 +49,12 @@ export default function SetAudioBar({ song, chartKey, ownKey, onOwnKey, audio, p
     const chart = !chartKey ? "The chart has no key set." : ownKey ? `The chart is in ${chartKey}.` : "Same key as the chart.";
     status = `${chart} Recorded in ${tune.key}.`;
   }
+
+  const closeButton = (
+    <Button variant='ghost' size='icon-sm' hitArea className='shrink-0' aria-label='Close the player' title='Close the player' onClick={onClose}>
+      <X size={15} />
+    </Button>
+  );
 
   if (!checked) {
     return <Bar><p className='text-sm text-[var(--color-ink-soft)]'>Looking for the audio…</p></Bar>;
@@ -83,6 +89,7 @@ export default function SetAudioBar({ song, chartKey, ownKey, onOwnKey, audio, p
               Video
             </Button>
           )}
+          <span className='ml-auto'>{closeButton}</span>
         </div>
         {video && videoId && <YouTubePractice videoId={videoId} link={link} />}
       </Bar>
@@ -139,6 +146,7 @@ export default function SetAudioBar({ song, chartKey, ownKey, onOwnKey, audio, p
         <div className='flex items-start gap-3'>
           <div className='flex flex-1 min-w-0 items-center gap-2'>{keyControl}</div>
           {moreButton}
+          {closeButton}
         </div>
         <RecordingPlayer player={player} loops={loops} onLoopsChange={setLoops}>
           <OriginalKey
@@ -194,6 +202,7 @@ export default function SetAudioBar({ song, chartKey, ownKey, onOwnKey, audio, p
           {clockText(player.time)} / {clockText(player.length)}
         </span>
         {moreButton}
+        {closeButton}
       </div>
     </Bar>
   );

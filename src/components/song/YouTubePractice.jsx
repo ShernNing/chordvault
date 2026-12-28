@@ -4,8 +4,11 @@ import { loopReady, NO_LOOP } from "../../lib/useRecordingPlayer";
 import { loadYouTubeApi, youTubeErrorText } from "../../lib/youtube";
 import { Button } from "../ui";
 
-/** A YouTube reference, with the speeds YouTube offers and an A-B loop. */
-export default function YouTubePractice({ videoId, link }) {
+/**
+ * A YouTube reference, with the speeds YouTube offers and an A-B loop. `small` leaves
+ * just the video, which plays on, still slowed down and looping.
+ */
+export default function YouTubePractice({ videoId, link, small = false }) {
   const boxRef = useRef(null);
   const playerRef = useRef(null);
   const [ready, setReady] = useState(false);
@@ -91,7 +94,7 @@ export default function YouTubePractice({ videoId, link }) {
           </a>
         </p>
       )}
-      {ready && !error && (
+      {ready && !error && !small && (
         <>
           <div className='flex flex-wrap items-center gap-1' role='group' aria-label='Speed'>
             {rates.map((r) => (
@@ -129,7 +132,7 @@ export default function YouTubePractice({ videoId, link }) {
           </div>
         </>
       )}
-      <p className='text-sm text-[var(--color-ink-soft)]'>To change its key, use saved audio.</p>
+      {!small && <p className='text-sm text-[var(--color-ink-soft)]'>To change its key, use saved audio.</p>}
     </div>
   );
 }

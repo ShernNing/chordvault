@@ -158,7 +158,7 @@ export default function SectionRail({ content, scrollRef = null, chartRef, colum
         !open ? "w-7" : compact ? "w-11" : "w-[var(--panel-w,2.75rem)] lg:w-[var(--panel-w,6.25rem)] max-w-[33%]"
       } ${
         onPage
-          ? "sticky self-start top-[calc(3.5rem+env(safe-area-inset-top,0px))] max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px)-var(--perform-bar-h,0px))]"
+          ? "sticky self-start top-[calc(3.5rem+env(safe-area-inset-top,0px))] max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px)-var(--perform-bar-h,0px)-var(--practice-bar-h,0px))]"
           : "relative box-content border-r border-[var(--color-border)]"
       }`}
       style={{
