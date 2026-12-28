@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Trash2, Upload } from "lucide-react";
+import { Download, Trash2, Upload } from "lucide-react";
 import { useAuth } from "../lib/AuthContext";
 import { decodeAudio, keysOfRecording } from "../lib/leadLine";
 import { loadRecent, removeRecent, saveRecent } from "../lib/practice";
+import { saveFile } from "../lib/saveFile";
 import { clampShift, keyChoices, keyLabel, movedKey, shiftFor } from "../lib/shift";
 import { useToast } from "../lib/toast";
 import { useRecordingPlayer } from "../lib/useRecordingPlayer";
@@ -21,7 +22,7 @@ export default function Transpose() {
   const toast = useToast();
   const { isLoggedIn } = useAuth();
   const [hasHelper] = useHelperEnabled();
-  const [recording, setRecording] = useState(null); // { id, name, blob, key, semitones, at }
+  const [recording, setRecording] = useState(null); // { id, name, blob, key, semitones, at, videoId? }
   const [original, setOriginal] = useState(false); // comparing with the untouched recording
   const [unheard, setUnheard] = useState(false); // its key couldn't be worked out
   const [recent, setRecent] = useState([]);
@@ -47,9 +48,16 @@ export default function Transpose() {
     setRecording({ ...item, at: Date.now() });
   }, []);
   const openRecording = useCallback(
-    (file) => open({ id: crypto.randomUUID(), name: file.name, blob: file, key: null, semitones: 0 }),
+    (file, videoId) =>
+      open({ id: crypto.randomUUID(), name: file.name, blob: file, key: null, semitones: 0, videoId }),
     [open],
   );
+  const openKept = (videoId) => {
+    if (recording?.videoId === videoId && !player.error) return true;
+    const kept = recent.find((item) => item.videoId === videoId);
+    if (kept) open(kept);
+    return !!kept;
+  };
 
   const refresh = useCallback(() => loadRecent().then(setRecent).catch(() => {}), []); // storage blocked: no list
   useEffect(() => {
@@ -149,7 +157,7 @@ export default function Transpose() {
           }}
         />
       </label>
-      {hasHelper && <GetYouTubeAudio onFile={openRecording} />}
+      {hasHelper && <GetYouTubeAudio onFile={openRecording} openKept={openKept} />}
 
       {recording && (player.loaded || !player.error) && (
         <section
@@ -194,10 +202,17 @@ export default function Transpose() {
               </div>
             </div>
           </RecordingPlayer>
-          {isLoggedIn && player.loaded && (
-            <Button variant='secondary' size='sm' onClick={() => setKeeping(true)}>
-              Keep with a song…
-            </Button>
+          {player.loaded && (
+            <div className='flex flex-wrap gap-2'>
+              {isLoggedIn && (
+                <Button variant='secondary' size='sm' onClick={() => setKeeping(true)}>
+                  Keep with a song…
+                </Button>
+              )}
+              <Button variant='secondary' size='sm' onClick={() => saveFile(recording.blob, recording.name)}>
+                <Download size={12} /> Save file
+              </Button>
+            </div>
           )}
         </section>
       )}

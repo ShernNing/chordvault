@@ -24,6 +24,12 @@ export function createRecordingEngine({
   let latest = 0 // newest load or key change; older ones are dropped
   let swap = null // file being put in: { at, resolve, reject }
 
+  // iPhones and iPads leave the volume to the side buttons and ignore this.
+  const before = media.volume
+  media.volume = 0.5
+  const canSetVolume = media.volume === 0.5
+  media.volume = before
+
   const applyRate = () => {
     media.preservesPitch = true
     media.webkitPreservesPitch = true
@@ -153,6 +159,11 @@ export function createRecordingEngine({
       speed = rate
       if (!swap) applyRate()
     },
+    /** 0 to 1. The audio element keeps it when its file changes. */
+    setVolume(level) {
+      media.volume = level
+    },
+    canSetVolume,
     destroy() {
       latest++
       swap?.resolve(false)

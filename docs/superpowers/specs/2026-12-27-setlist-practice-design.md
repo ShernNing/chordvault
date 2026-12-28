@@ -19,7 +19,9 @@ setlist opens the same screen with the recordings showing, and does not count so
 - **A key for the recording alone** can be picked in the audio bar. It lasts for this visit,
   never touches the chart or the setlist, and is dropped when the chart's key changes.
 - **Sections** are listed down the side (`SectionRail`), one per heading as drawn, so repeats
-  in a rearranged song each get their own. Jumps are instant.
+  in a rearranged song each get their own. Jumps glide for half a second at most
+  (`src/lib/glide.js`), and any touch, wheel or key stops them; they are instant while
+  auto-scrolling. The list can be resized or folded away, kept on this device.
   The song page has the same list; there the page itself scrolls, so it sticks below the top bar.
 - **The electric panel's width** (tablet and up) is dragged with `PanelResizer` and kept on
   this device. The chart always keeps 320px.

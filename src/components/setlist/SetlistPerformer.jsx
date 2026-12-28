@@ -617,6 +617,7 @@ export default function SetlistPerformer({ setlist, slots, practice = false, onS
         scrollRef={scrollRef}
         chartRef={chartRef}
         columns={columns}
+        scrolling={scrolling}
         onJump={pager.reset}
       />
       <div ref={scrollRef} onScroll={noteHead} onWheel={pager.reset} onTouchMove={pager.reset} className={`flex-1 min-w-0 overflow-y-auto px-3 sm:px-5 pt-6 safe-x ${columns ? "" : "pb-6"}`}>

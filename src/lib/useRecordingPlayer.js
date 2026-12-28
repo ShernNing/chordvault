@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRecordingEngine } from './recordingEngine'
 import { loopTarget, nextSpeed } from './practice'
 import { canShift } from './shift'
+import { useLocalStorage } from './hooks'
+import { FULL_VOLUME, heardVolume } from './volume'
 
 export const NO_LOOP = { a: null, b: null }
 export const loopReady = (loop) => loop.a != null && loop.b != null && loop.b - loop.a >= 0.2
@@ -19,6 +21,8 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError, onEnded 
   const [time, setTime] = useState(0)
   const [length, setLength] = useState(0)
   const [speed, setSpeed] = useState(1)
+  const [volume, setVolume] = useLocalStorage('cv-recording-volume', FULL_VOLUME)
+  const [canSetVolume, setCanSetVolume] = useState(false)
   const [loop, setLoop] = useState(NO_LOOP)
   const [faster, setFaster] = useState(0) // speed up every n rounds; 0 = off
   const [round, setRound] = useState(0)
@@ -56,6 +60,7 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError, onEnded 
       },
     })
     engineRef.current = engine
+    setCanSetVolume(engine.canSetVolume)
     return () => {
       engineRef.current = null
       engine.destroy()
@@ -99,6 +104,7 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError, onEnded 
   }, [loaded, wanted])
 
   useEffect(() => engineRef.current.setSpeed(speed), [speed])
+  useEffect(() => engineRef.current.setVolume(heardVolume(volume)), [volume])
 
   useEffect(() => {
     roundRef.current = 0
@@ -141,7 +147,7 @@ export function useRecordingPlayer(blob, semitones = 0, { onShiftError, onEnded 
   }, [])
 
   return {
-    loaded, playing, time, length, speed, loop, faster, round, shifting, tooLong, error,
-    toggle, seek, reload, playIn, setSpeed, setLoop, setFaster,
+    loaded, playing, time, length, speed, loop, faster, round, shifting, tooLong, error, volume, canSetVolume,
+    toggle, seek, reload, playIn, setSpeed, setVolume, setLoop, setFaster,
   }
 }

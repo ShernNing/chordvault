@@ -175,7 +175,7 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Monospace chord alignment (Courier New)
 - Section headers: `[Chorus]`, `[Verse]`, etc.
 - Two columns for longer songs: each section fills both columns, the next one starts below it
-- A list of the song's sections beside the chart jumps to any of them
+- A list of the song's sections beside the chart glides to any of them. Drag its edge to resize it, or fold it away
 - Uncertain line detection with manual override
 
 ### Transposition
@@ -193,6 +193,10 @@ The Workbox service worker caches Supabase REST GETs (NetworkFirst, 5s timeout) 
 - Everything stays on the device. The last 10 recordings are kept there, and any can be kept with a song
 - Optional: get a YouTube video's sound through a small helper on your own Mac or Windows computer (see `helper/README.md`).
   A superuser turns it on for that computer in Profile
+- Volume slider and mute, remembered on the device, wherever a recording plays. iPhones and iPads
+  only allow their own volume buttons, so it isn't shown there
+- Save file downloads the open recording in its original key, to move it to a phone or tablet
+- Every YouTube link whose sound was fetched is listed on that computer, to open again
 
 ### Capo
 

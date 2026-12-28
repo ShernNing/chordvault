@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
+import { Minus, Pause, Play, Plus, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { clockText } from "../../lib/practice";
 import { MAX_SHIFT, MAX_SHIFT_SECONDS, clampShift } from "../../lib/shift";
 import { loopReady, NO_LOOP } from "../../lib/useRecordingPlayer";
+import { heardVolume, toggleMute } from "../../lib/volume";
 import { Button, Input } from "../ui";
 
 const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -113,6 +114,39 @@ export function PlayInSelect({ value, original, chart, choices, disabled, onChan
   );
 }
 
+/** How loud it plays, remembered on this device. Not shown where only the device's own buttons work. */
+export function VolumeControl({ player }) {
+  const { volume, setVolume, canSetVolume } = player;
+  if (!canSetVolume) return null;
+  const level = heardVolume(volume);
+  const percent = `${Math.round(level * 100)}%`;
+  return (
+    <div className='flex items-center gap-2' role='group' aria-label='Volume'>
+      <Button
+        variant='secondary'
+        size='icon-sm'
+        hitArea
+        aria-label={level ? "Mute" : "Unmute"}
+        onClick={() => setVolume(toggleMute)}
+      >
+        {level ? <Volume2 size={14} /> : <VolumeX size={14} />}
+      </Button>
+      <input
+        type='range'
+        min={0}
+        max={1}
+        step={0.05}
+        value={level}
+        onChange={(e) => setVolume({ level: Number(e.target.value), muted: false })}
+        className='w-40 min-w-0 accent-[var(--color-accent)]'
+        aria-label='Volume'
+        aria-valuetext={percent}
+      />
+      <span className='w-10 font-mono text-xs text-[var(--color-ink-soft)] tabular-nums'>{percent}</span>
+    </div>
+  );
+}
+
 /**
  * Controls for a `useRecordingPlayer`. `children` (key controls) sit under the
  * position bar. Leave out `onLoopsChange` to hide named loops.
@@ -150,6 +184,8 @@ export default function RecordingPlayer({ player, loops = [], onLoopsChange, chi
           {clockText(time)} / {clockText(length)}
         </span>
       </div>
+
+      <VolumeControl player={player} />
 
       {children}
       {tooLong && (

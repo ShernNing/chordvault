@@ -7,6 +7,7 @@ class FakeMedia extends EventTarget {
   paused = true
   currentTime = 0
   playbackRate = 1
+  volume = 1
   duration = NaN
   #src = ''
   lengths = new Map()
@@ -191,5 +192,24 @@ describe('playing a recording in another key', () => {
     waiting[3].done()
     await change
     expect(engine.playing).toBe(false)
+  })
+})
+
+describe('volume', () => {
+  it('stays where it was set when the key changes', async () => {
+    const { engine, media, waiting } = await setup()
+    engine.setVolume(0.3)
+    const change = engine.setSemitones(2)
+    await vi.waitFor(() => waiting[2].done())
+    await change
+    expect(media.volume).toBe(0.3)
+  })
+  it('knows whether this device lets a page set it, without changing it', () => {
+    const media = new FakeMedia()
+    expect(createRecordingEngine({ media }).canSetVolume).toBe(true)
+    expect(media.volume).toBe(1)
+    // iPhones and iPads ignore it: only the side buttons work.
+    const fixed = Object.defineProperty(new FakeMedia(), 'volume', { get: () => 1, set: () => {} })
+    expect(createRecordingEngine({ media: fixed }).canSetVolume).toBe(false)
   })
 })

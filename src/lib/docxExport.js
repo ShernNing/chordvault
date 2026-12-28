@@ -2,6 +2,7 @@ import { Document, Paragraph, TextRun, Packer, UnderlineType } from 'docx'
 import { transposeParsedContent } from './transposition'
 import { normalizeSectionHeader, cleanSongTitle } from './ingestion'
 import { numberSlots } from './setlistSegments'
+import { saveFile } from './saveFile'
 
 function chordLineToText(line) {
   if (line.tokens) {
@@ -85,21 +86,14 @@ function segmentHeadingParagraph(label) {
 }
 
 async function triggerDownload(doc, filename) {
-  const blob = await Packer.toBlob(doc)
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
+  saveFile(await Packer.toBlob(doc), filename)
 }
 
 export async function exportSongToDocx(song, semitones, targetKey, keyLabel) {
   const doc = new Document({
     sections: [{ properties: {}, children: songToParagraphs(song, semitones, targetKey, keyLabel, null) }],
   })
-  const safeTitle = (song.title || 'song').replace(/[/\\:*?"<>|]/g, '_')
-  await triggerDownload(doc, `${safeTitle}.docx`)
+  await triggerDownload(doc, `${song.title || 'song'}.docx`)
 }
 
 export async function exportSetlistToDocx(setlistName, slots, getSongData) {
@@ -143,6 +137,5 @@ export async function exportSetlistToDocx(setlistName, slots, getSongData) {
   const doc = new Document({
     sections: [{ properties: {}, children: allParagraphs }],
   })
-  const safeName = (setlistName || 'setlist').replace(/[/\\:*?"<>|]/g, '_')
-  await triggerDownload(doc, `${safeName}.docx`)
+  await triggerDownload(doc, `${setlistName || 'setlist'}.docx`)
 }
